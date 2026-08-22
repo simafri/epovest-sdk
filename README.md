@@ -11,6 +11,10 @@ language. Each one covers the whole REST API v1, one method per route.
 |---|---|---|---|
 | JavaScript, TypeScript | [`epovest`](https://www.npmjs.com/package/epovest) on npm | `npm install epovest` | [`js/`](js) |
 | Python | [`epovest`](https://pypi.org/project/epovest/) on PyPI | `pip install epovest` | [`python/`](python) |
+| PHP | [`epovest/epovest-php`](https://packagist.org/packages/epovest/epovest-php) on Packagist | `composer require epovest/epovest-php` | [`php/`](php) |
+
+The `composer.json` at the root is the manifest of the PHP package: Composer and Packagist read one
+package from one repository, and its code lives in [`php/`](php).
 
 ## They are generated, and that is the point
 

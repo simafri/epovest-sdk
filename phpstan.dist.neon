@@ -1,0 +1,10 @@
+# Le code EXPEDIE, au niveau max : c'est lui que les clients installent, et le seul dont le typage
+# engage quelqu'un d'autre que nous.
+#
+# L'outillage (le generateur, les tests) est analyse a part, par phpstan-tools.neon : il promene des
+# tableaux venus du YAML de la description, et les annoter jusqu'a la feuille reviendrait a decrire
+# la description une seconde fois, en PHP.
+parameters:
+    level: max
+    paths:
+        - php/src

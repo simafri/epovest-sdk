@@ -1,0 +1,8 @@
+# Le generateur et les tests : niveau 6, celui qui attrape ce qui compte ici (une methode qui
+# n'existe pas, un argument du mauvais type, un retour oublie) sans exiger d'annoter jusqu'a la
+# feuille les tableaux que le YAML de la description rend en `mixed`.
+parameters:
+    level: 6
+    paths:
+        - php/scripts
+        - php/tests

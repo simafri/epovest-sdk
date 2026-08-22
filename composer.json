@@ -1,0 +1,72 @@
+{
+    "name": "epovest/epovest-php",
+    "description": "The official PHP SDK for the Epovest API: measure how AI assistants answer the questions your market asks, and shape those answers.",
+    "keywords": [
+        "epovest",
+        "ai-visibility",
+        "geo",
+        "generative-engine-optimization",
+        "chatgpt",
+        "claude",
+        "gemini",
+        "perplexity",
+        "brand-monitoring",
+        "sdk",
+        "api-client",
+        "mcp"
+    ],
+    "homepage": "https://epovest.com",
+    "license": "MIT",
+    "type": "library",
+    "support": {
+        "issues": "https://github.com/simafri/epovest-sdk/issues",
+        "docs": "https://epovest.com/docs/api.md",
+        "source": "https://github.com/simafri/epovest-sdk/tree/main/php"
+    },
+    "require": {
+        "php": ">=8.1",
+        "php-http/discovery": "^1.19",
+        "psr/http-client": "^1.0",
+        "psr/http-factory": "^1.0",
+        "psr/http-message": "^1.1 || ^2.0"
+    },
+    "suggest": {
+        "guzzlehttp/guzzle": "A PSR-18 client and PSR-17 factories, if your project has none yet",
+        "symfony/http-client": "The same, for a Symfony project"
+    },
+    "require-dev": {
+        "guzzlehttp/guzzle": "^7.8",
+        "phpstan/phpstan": "^2.0",
+        "phpunit/phpunit": "^10.5 || ^11.0",
+        "symfony/yaml": "^6.4 || ^7.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Epovest\\": "php/src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Epovest\\Tests\\": "php/tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "generate": "php php/scripts/generate.php",
+        "stan": [
+            "phpstan analyse --no-progress --memory-limit=1G",
+            "phpstan analyse --no-progress --memory-limit=1G -c phpstan-tools.neon"
+        ],
+        "test": "phpunit",
+        "check": [
+            "@generate",
+            "@stan",
+            "@test"
+        ]
+    }
+}
