@@ -16,6 +16,9 @@ language. Each one covers the whole REST API v1, one method per route.
 The `composer.json` at the root is the manifest of the PHP package: Composer and Packagist read one
 package from one repository, and its code lives in [`php/`](php).
 
+The same API is also a [Postman collection](postman), 70 requests ready to send: import it, set your
+key once, and every request inherits it.
+
 ## They are generated, and that is the point
 
 The API describes itself in OpenAPI 3.1, served at

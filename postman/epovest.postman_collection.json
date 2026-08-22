@@ -1,0 +1,3565 @@
+{
+  "item": [
+    {
+      "name": "Trackers",
+      "description": {
+        "content": "The trackers of the account: what is asked, to which engines, at which pace.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the trackers of the account",
+          "request": {
+            "name": "List the trackers of the account",
+            "description": {
+              "content": "The trackers of the account, current versions, the ones still followed first and then the\nones filed away.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "project",
+                  "value": "<string>",
+                  "description": "A project UUID, or `default` for the trackers filed under no project."
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Create a tracker, in draft",
+          "request": {
+            "name": "Create a tracker, in draft",
+            "description": {
+              "content": "Creates a tracker in draft: it measures nothing until started. Starting it launches its first\nsurvey immediately, unless it carries a chosen `next_survey_at` still in the future, in which\ncase the grid starts on that date. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"<string>\",\n  \"prompts\": [\n    \"<string>\"\n  ],\n  \"engines\": [\n    \"<string>\"\n  ],\n  \"frequency\": \"<string>\",\n  \"resolution\": \"<string>\",\n  \"keywords\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"analysts\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"custom_prompt\": \"<string>\",\n  \"discovery\": \"<boolean>\",\n  \"notify_on_survey\": true,\n  \"next_survey_at\": \"<string>\",\n  \"project_id\": \"<string>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read one tracker",
+          "request": {
+            "name": "Read one tracker",
+            "description": {
+              "content": "One tracker, by id. A retired version still answers here with `status: \"retired\"`, so after an\nedit that made a new version, follow the new id rather than the one you had cached.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Update the configuration of a tracker",
+          "request": {
+            "name": "Update the configuration of a tracker",
+            "description": {
+              "content": "Takes the same fields as the creation, all optional: only the fields you send change, and a\nsent list replaces the previous one entirely. Keywords, analysts and the title apply in\nplace. Changing the prompts, engines, frequency or resolution of a tracker that has measured\ncreates a new version: the score series continues across versions, and the response carries\nthe new tracker with its new id, next to `version_created`. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "<object>",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Start or restart the measurement",
+          "request": {
+            "name": "Start or restart the measurement",
+            "description": {
+              "content": "Starts the measurement against the credit balance. Replaying it on a tracker already\nmeasuring answers with that tracker. Owner only.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "start"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Run one survey now, on top of the schedule",
+          "request": {
+            "name": "Run one survey now, on top of the schedule",
+            "description": {
+              "content": "Runs one survey NOW: the anchor, the frequency and the date of the next scheduled survey are\nuntouched. Answers `201` with the survey, which carries `on_demand: true` and `requested_at`;\nits point joins the series under the same period, told apart by `on_demand`. Debits the\nbalance like any survey. While one is still running, answers `200` with THAT survey.\nA refusal never pauses the tracker: the schedule asked for nothing and keeps running.\nOwner only.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "survey"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Pause the measurement",
+          "request": {
+            "name": "Pause the measurement",
+            "description": {
+              "content": "Pauses the measurement; the series is kept. Recorded as a `manual` pause, which a top-up\nleaves as it is: it waits for `POST /trackers/{id}/start`. Owner only.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "pause"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "File a tracker away, or bring it back",
+          "request": {
+            "name": "File a tracker away, or bring it back",
+            "description": {
+              "content": "The body is the STATE you want: omitted it files the tracker away, `{\"archived\": false}`\nbrings it back, and both moves answer the same when replayed. A tracker still measuring\npauses in the same call, so the answer carries `status: \"paused\"` to say it. The sheet and\nthe score series are kept. Owner only.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "archive"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archived\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Results",
+      "description": {
+        "content": "The surveys of a tracker chain, the score series and the raw engine answers.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the surveys of the tracker chain",
+          "request": {
+            "name": "List the surveys of the tracker chain",
+            "description": {
+              "content": "The surveys of the tracker chain, newest first. `panel_version` is the tracker version that\nran each one (the series spans versions), and `billed_analysts` lists the AI analysts\nreserved on that survey, what the credit hold covered.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "surveys"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read the score series",
+          "request": {
+            "name": "Read the score series",
+            "description": {
+              "content": "The score series, one row per analyst, keyword, engine, version and period.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "scores"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "analyst",
+                  "value": "<string>",
+                  "description": "One of the analysts that carry a score. The `custom_prompt` analyst yields a text note\nper response, so it is read through `GET /trackers/{id}/responses`.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "engine",
+                  "value": "<string>"
+                }
+              ],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read the raw answers of one engine",
+          "request": {
+            "name": "Read the raw answers of one engine",
+            "description": {
+              "content": "The answers that succeeded, in surveys that completed. Each one carries the text the engine\nwrote, the sources it cited, `uncited_sources`, the pages it read to write the answer, and\n`searched`, whether it went to the web (`null` when undetermined, for answers measured before\nthe field existed).\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "responses"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "engine",
+                  "value": "<string>",
+                  "description": "(Required) "
+                },
+                {
+                  "disabled": true,
+                  "key": "q",
+                  "value": "<string>",
+                  "description": "Keeps the answers whose text carries this wording."
+                },
+                {
+                  "disabled": true,
+                  "key": "question",
+                  "value": "<string>",
+                  "description": "Keeps the answers to this question."
+                },
+                {
+                  "disabled": true,
+                  "key": "survey",
+                  "value": "<uuid>",
+                  "description": "A survey id of this chain."
+                },
+                {
+                  "disabled": true,
+                  "key": "tone",
+                  "value": "<string>",
+                  "description": "The answers where the sentiment analyst judged a keyword mention with that tone, so a\nweek's negative answers come back in one call.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "include",
+                  "value": "<string>",
+                  "description": "`raw` adds the full engine payload as `raw_response`."
+                },
+                {
+                  "disabled": true,
+                  "key": "page",
+                  "value": "1",
+                  "description": "Clamped, not rejected: ask for page 99 of 3 and you get page 3 back, with `pagination.page`\nsaying 3. Stop on `pagination.page >= pagination.pages`.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "per_page",
+                  "value": "25"
+                }
+              ],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Keyword discovery",
+      "description": {
+        "content": "The domains that keep coming back in the surveyed engines' sources while no tracked keyword covers them.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the discovered keyword suggestions",
+          "request": {
+            "name": "List the discovered keyword suggestions",
+            "description": {
+              "content": "The current suggestions, plus `dismissed`, the domains this tracker has set aside, so what\nwas refused stays readable and a change of mind is one call away. Nothing is ever added on\nits own: relay the suggestions to the person, the decision is theirs.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "discoveries"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Accept a suggestion, or a batch",
+          "request": {
+            "name": "Accept a suggestion, or a batch",
+            "description": {
+              "content": "Turns the domains into tracked keywords, in place, within the keyword cap. Send `domain` for\none or `domains` for several, never both; the answer echoes the shape you sent, `keyword` for\none and `keywords` for a batch, plus the updated tracker. A batch is all or nothing.\nManager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "discoveries",
+                "accept"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Dismiss a suggestion, or a batch",
+          "request": {
+            "name": "Dismiss a suggestion, or a batch",
+            "description": {
+              "content": "Retires the domains: never proposed again on this tracker. Dismissing an already dismissed\ndomain answers the same. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "discoveries",
+                "dismiss"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Restore a dismissed domain, or a batch",
+          "request": {
+            "name": "Restore a dismissed domain, or a batch",
+            "description": {
+              "content": "Takes a domain back out of `dismissed`, so discovery may surface it again. Idempotent:\nrestoring a domain that was not dismissed leaves it eligible. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "trackers",
+                ":id",
+                "discoveries",
+                "restore"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the tracker."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Projects",
+      "description": {
+        "content": "The folders trackers are filed under, and the brand canon each one carries.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the projects of the account",
+          "request": {
+            "name": "List the projects of the account",
+            "description": {
+              "content": "The folders trackers are filed under: one per client for an agency, one per website or brand\nfor an organization. The folders still in use come first, then the ones filed away. A tracker\nwithout a project lives under the virtual `Default` project, which has no row and no id.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Create a project",
+          "request": {
+            "name": "Create a project",
+            "description": {
+              "content": "Creates a folder. The canon carried at creation is recorded as version 1. When the name is\nalready taken (case, accents and spacing do not make two different names), `409\nproject_exists` carries the existing project, so reuse its id. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"<string>\",\n  \"canon_one_liner\": \"<string,null>\",\n  \"canon_short\": \"<string,null>\",\n  \"canon_long\": \"<string,null>\",\n  \"canon_category\": \"<string,null>\",\n  \"canon_language\": \"<string,null>\",\n  \"canon_perks\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"canon_website\": \"<string,null>\",\n  \"canon_legal_name\": \"<string,null>\",\n  \"canon_address\": \"<string,null>\",\n  \"canon_phone\": \"<string,null>\",\n  \"canon_whatsapp\": \"<string,null>\",\n  \"canon_email\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Rename a project",
+          "request": {
+            "name": "Rename a project",
+            "description": {
+              "content": "The folder keeps its id, its canon, its trackers, its surfaces and its logbook: the name\nshown is the only thing that changes. Sending the name it already carries answers the same.\nManager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"<string>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read the brand canon and its history",
+          "request": {
+            "name": "Read the brand canon and its history",
+            "description": {
+              "content": "`canon` is the current wording and `canon_version` its number. `history` carries every\nversion, newest first, each with the fields it touched, before and after: read it to\nRE-PROPAGATE a revision, since the logbook says which keys moved and when, and this says what\nthey moved from and to.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "canon"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Revise the brand canon",
+          "request": {
+            "name": "Revise the brand canon",
+            "description": {
+              "content": "Field by field: a sent field replaces the current wording (an empty string or `null` clears\nit), an omitted field is kept as is. Any actual change records the next canon version,\nimmutable, and `version_created` says whether one was recorded; sending identical wording\nrecords nothing. The canon is meant to stay stable, so confirm with the person before\ncalling. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "canon"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"canon_one_liner\": \"<string,null>\",\n  \"canon_short\": \"<string,null>\",\n  \"canon_long\": \"<string,null>\",\n  \"canon_category\": \"<string,null>\",\n  \"canon_language\": \"<string,null>\",\n  \"canon_perks\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"canon_website\": \"<string,null>\",\n  \"canon_legal_name\": \"<string,null>\",\n  \"canon_address\": \"<string,null>\",\n  \"canon_phone\": \"<string,null>\",\n  \"canon_whatsapp\": \"<string,null>\",\n  \"canon_email\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "File a project away, or bring it back",
+          "request": {
+            "name": "File a project away, or bring it back",
+            "description": {
+              "content": "The body is the STATE you want: omitted it files the project away, `{\"archived\": false}`\nbrings it back, and both moves answer the same when replayed. Nothing cascades: the trackers\nfiled under it keep their status and keep measuring, and the answer carries `tracker_count`,\nhow many are still filed under it. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "archive"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archived\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read the addresses of the brand a third-party link can point to",
+          "request": {
+            "name": "Read the addresses of the brand a third-party link can point to",
+            "description": {
+              "content": "`derived` is what is already covered from work done elsewhere, each row with its `source`:\n`canon` (the canonical website) or `surface` (a page of the surface registry). `free` is what\nhas been set on the project on top of those. Read it before setting anything: an address\nalready derived needs no entry of its own.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "link-targets"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Set the free addresses of the brand",
+          "request": {
+            "name": "Set the free addresses of the brand",
+            "description": {
+              "content": "The addresses that are neither the canon website nor a surface: a satellite domain kept\noutside the registry, a tracking link, a partner page. They are set ONCE for the project and\nserve every line of the corroboration registry, present and future. The list REPLACES the\nprevious one, and the answer returns what the project now holds, derived addresses included.\nAn empty list keeps the derived ones. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "link-targets"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"link_targets\": [\n    \"<uri>\",\n    \"<uri>\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Surfaces",
+      "description": {
+        "content": "The pages about the brand where the customer has the final say, and their alignment with the canon.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the surface registry of a project",
+          "request": {
+            "name": "List the surface registry of a project",
+            "description": {
+              "content": "The pages about the brand where the customer has the final say, each with the derived canon\nstatus of the surface and the measured authority of the domain it sits on.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "surfaces"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "sort",
+                  "value": "<string>",
+                  "description": "`registry`, the default, orders by shown name, the order where a known line is found\nagain; `authority` orders by the measured authority of the domain, the most read first.\nIt orders and never filters: every surface stays in the answer.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "deleted",
+                  "value": "<string>",
+                  "description": "`only` lists what is out of the registry, most recently taken out first. Omitted, the\nread carries the registry alone.\n"
+                }
+              ],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Register a surface",
+          "request": {
+            "name": "Register a surface",
+            "description": {
+              "content": "Registers one from its `url` alone: the `type` and the `label` are DERIVED from the address,\nso an agent has no superfluous decision to make. Send `type` or `label` only to correct a\nderivation. The surface is born never aligned. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "surfaces"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"<uri>\",\n  \"type\": \"<string>\",\n  \"label\": \"<string,null>\",\n  \"languages\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"notes\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Update the registry sheet of a surface",
+          "request": {
+            "name": "Update the registry sheet of a surface",
+            "description": {
+              "content": "Only the fields you send change, and a sent `languages` list replaces the previous one.\n`label` and `notes` clear on an empty string or `null`; the `url` never clears, so `null`\nleaves it as it was. Languages ARE the columns of the checklist, so a sheet edit can move\nwhich cells are read: the columns that leave the model come back in\n`dropped_checklist_columns`, always present, and their cells stay stored. No journal line is\never written here. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"<string,null-uri>\",\n  \"type\": \"<string>\",\n  \"label\": \"<string,null>\",\n  \"languages\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"notes\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Take a surface out of the registry",
+          "request": {
+            "name": "Take a surface out of the registry",
+            "description": {
+              "content": "The surface leaves the registry and everything derived from it: the canon statuses, the quest\nfile, the counts, the curve annotations. Its sheet and its alignment journal are kept as they\nare, and `POST /surfaces/{id}/restore` brings the surface back with them. Idempotent.\nManager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Bring a surface back to the registry",
+          "request": {
+            "name": "Bring a surface back to the registry",
+            "description": {
+              "content": "Brings it back with its sheet and its alignment journal. Idempotent. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "restore"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Verify, set aside or clear checklist cells",
+          "request": {
+            "name": "Verify, set aside or clear checklist cells",
+            "description": {
+              "content": "Three moves per cell. VERIFY (`done` true, or nothing sent): the item is constated on the\npage, and a canon-kind item is stamped with the current version and wording. SET ASIDE\n(`dismissed` true plus a short `reason`): the item does not apply on THIS surface; it leaves\nthe denominator, survives canon revisions, and is undone by sending `dismissed` false. CLEAR\n(`done` false): the cell returns to blank. Only the cells you send change. The batch is all\nor nothing, so a verification pass is never half recorded. The aligned status derives from\nthe cells of `checklist.required`. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "checklist"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticks\": [\n    {\n      \"item\": \"<string>\",\n      \"language\": \"<string,null>\",\n      \"done\": \"<boolean,null>\",\n      \"dismissed\": \"<boolean,null>\",\n      \"reason\": \"<string,null>\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Add a check of your own to the checklist of a surface",
+          "request": {
+            "name": "Add a check of your own to the checklist of a surface",
+            "description": {
+              "content": "A requirement the customer holds on THAT page, in their words, REQUIRED for it to count as\naligned. `label` is the only field due. `restates_canon` is the one judgement to make: true\nwhen the check restates the WORDING of the canon, so its verification perishes when the\nwording moves; false, the default, when it constates anything else. Sending the same label\nagain returns the check already there and brings it back from the trash if it slept there\n(`201` on creation, `200` otherwise). A surface holds up to twenty checks of your own.\nManager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "checks"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"<string>\",\n  \"scope\": \"<string>\",\n  \"restates_canon\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Correct a check of your own",
+          "request": {
+            "name": "Correct a check of your own",
+            "description": {
+              "content": "Its label, and whether it restates the canon. The key never moves, being the coordinate of\nthe cells already recorded, so renaming keeps every tick. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "checks",
+                ":key"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                },
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<string>",
+                  "key": "key",
+                  "description": "(Required) The key of a check of your own. It derives from the label at birth and then freezes, being\nthe coordinate of the cells already recorded.\n"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"<string,null>\",\n  \"restates_canon\": \"<boolean,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Take a check of your own out of the checklist",
+          "request": {
+            "name": "Take a check of your own out of the checklist",
+            "description": {
+              "content": "It leaves the checklist and stops holding the page short of aligned, while the definition and\nits cells are kept, read back in `checklist.custom` with `deleted` true. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "checks",
+                ":key"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                },
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<string>",
+                  "key": "key",
+                  "description": "(Required) The key of a check of your own. It derives from the label at birth and then freezes, being\nthe coordinate of the cells already recorded.\n"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Bring a check of your own back to the checklist",
+          "request": {
+            "name": "Bring a check of your own back to the checklist",
+            "description": {
+              "content": "Brings it back with the cells it had. Manager or above.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "checks",
+                ":key",
+                "restore"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                },
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<string>",
+                  "key": "key",
+                  "description": "(Required) The key of a check of your own. It derives from the label at birth and then freezes, being\nthe coordinate of the cells already recorded.\n"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Move a page to the corroboration registry",
+          "request": {
+            "name": "Move a page to the corroboration registry",
+            "description": {
+              "content": "For a line filed on the wrong side, or a page whose final say moved to someone else. Nothing\nis retyped: `url`, `label` and `notes` travel, and the publication date stays unknown rather\nthan guessed. The surface goes to the trash with its alignment journal, and the reverse move\nexists, so a replay finds the same line instead of duplicating it (`201` on creation, `200`\nwhen the page already slept in the registry and was put back live). Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "surfaces",
+                ":id",
+                "convert-to-corroboration"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the surface."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Corroborations",
+      "description": {
+        "content": "The pages about the brand where someone else has the final say, and what a reading of each one reports.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the corroboration registry of a project",
+          "request": {
+            "name": "List the corroboration registry of a project",
+            "description": {
+              "content": "The pages about the brand where someone else has the final say, each with its exact address,\nlive ones first. Recording is DECLARING: a corroboration carries its `domain` as a plain\nstring, and it can sit on a domain no survey has ever cited. To see whether that source is on\nthe Atlas, search it with `GET /sources?domain=`.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "corroborations"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Record a corroboration",
+          "request": {
+            "name": "Record a corroboration",
+            "description": {
+              "content": "Records one from its `url` alone, the exact page and never the home page of the site: the\n`domain` and the `label` are DERIVED from the address. Record a page you have actually read:\nit is a statement of fact, so confirm with the person first. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "corroborations"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"<uri>\",\n  \"label\": \"<string,null>\",\n  \"notes\": \"<string,null>\",\n  \"published_on\": \"<string,null-date>\",\n  \"request_channel\": \"<string>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Set the watching cadence of the whole registry",
+          "request": {
+            "name": "Set the watching cadence of the whole registry",
+            "description": {
+              "content": "Sets the cadence in one move, `off` to stop it. Arming covers the live readable lines,\nstopping never refuses, and the answer carries the count covered, so nothing has to be\nre-listed. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "corroborations",
+                "monitoring"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monitoring\": \"<string>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Update the sheet of a corroboration",
+          "request": {
+            "name": "Update the sheet of a corroboration",
+            "description": {
+              "content": "Only the fields you send change. `label` and `notes` clear on an empty string or `null`, and\na cleared label goes back to the derived one; `published_on` clears the same way; the `url`\nnever clears, so `null` leaves it as it was. Correcting the `url` ALWAYS recomputes the\n`domain`. `monitoring` arms the automatic watching of the line: it states a STATE, so\nre-sending a value changes nothing, and it evaluates on the sheet as it lands. Manager or\nabove.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "corroborations",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the corroboration."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"<string,null-uri>\",\n  \"label\": \"<string,null>\",\n  \"notes\": \"<string,null>\",\n  \"published_on\": \"<string,null-date>\",\n  \"request_channel\": \"<string>\",\n  \"monitoring\": \"<string>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read the page now, on demand",
+          "request": {
+            "name": "Read the page now, on demand",
+            "description": {
+              "content": "One pass refreshes the two findings of the line, dated, and every line carries the latest\nresult as `page_check`. On the MENTION: the passage around the brand is archived on the line,\nand when a change has been found, `excerpt_before` carries the passage as it stood before\n`changed_at`. On the LINK: every link of the page towards an address of the brand, each with\nits rel tokens, its anchor text and its target. Free of charge. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "corroborations",
+                ":id",
+                "verify"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the corroboration."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Record that the page is gone, or put it back live",
+          "request": {
+            "name": "Record that the page is gone, or put it back live",
+            "description": {
+              "content": "The body is the STATE you want: omitted it records that the page is gone, `{\"archived\":\nfalse}` puts it back live, and replaying it never undoes what it just did. The line and its\nhistory stay, because \"they talked about us from March to July\" is information. A recording\nmistake is fixed with a PATCH. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "corroborations",
+                ":id",
+                "archive"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the corroboration."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archived\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Move a page to the surface registry",
+          "request": {
+            "name": "Move a page to the surface registry",
+            "description": {
+              "content": "When the customer has, or takes, the final say on it: their own profile filed on the wrong\nside, or a source that became a reliable channel. Nothing is retyped: `url`, `label` and\n`notes` travel, the publication date is copied into the notes, the type derives from the\naddress. A replay finds the same line instead of duplicating it (`201` on creation, `200`\nwhen the page already slept in the surface registry and was brought back). Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "corroborations",
+                ":id",
+                "convert-to-surface"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the corroboration."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "List the pages an engine showed the brand on",
+          "request": {
+            "name": "List the pages an engine showed the brand on",
+            "description": {
+              "content": "The MENTIONS an engine has shown the brand in: pages found in the text the engine itself\nreturned next to each address, read from raw payloads already in store over the latest\nsurveys (`surveys_scanned` says how many). Each row carries no id, because the list is\nrecomputed on every read. `matched_by` is the strength of the proof, and `suggested` names\nthe registry the filing is proposed in: it is a suggestion, never a filing, and the customer\ndecides. To accept one, record it with `POST /projects/{id}/corroborations`.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "corroboration-candidates"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Refuse a candidate by its address",
+          "request": {
+            "name": "Refuse a candidate by its address",
+            "description": {
+              "content": "That page is never proposed again for this project. Nothing is created or deleted, and the\ncall is idempotent. Manager or above.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "corroboration-candidates",
+                "dismiss"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"<uri>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Logbook",
+      "description": {
+        "content": "The dated moves of the GEO work, readable against the citation curves.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "Read the logbook of a project",
+          "request": {
+            "name": "Read the logbook of a project",
+            "description": {
+              "content": "The composed timeline, newest first. Suite moves are derived from the product itself (the\ncanon moved to a version, a surface was marked aligned, a corroboration was recorded): they\nappear on their own, carry no id, and are read-only. Manual entries are the actions the\ncustomer records, freely editable. Every move also lands as an annotation on the citation\ncurves of the trackers of the project.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "logbook"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "source",
+                  "value": "<string>",
+                  "description": "`tool` for suite moves, `manual` for logbook entries."
+                },
+                {
+                  "disabled": true,
+                  "key": "category",
+                  "value": "<string>",
+                  "description": "Matches manual entries, which are the ones that carry a category."
+                },
+                {
+                  "disabled": true,
+                  "key": "quest_id",
+                  "value": "<uuid>",
+                  "description": "The dated trail of one quest. Matches manual entries, which are the ones that carry a quest."
+                },
+                {
+                  "disabled": true,
+                  "key": "deleted",
+                  "value": "<string>",
+                  "description": "`only` lists the trash, most recently taken out first. It carries recorded entries only,\nso it goes without `source`, `category` and `quest_id`.\n"
+                }
+              ],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Record an action in the logbook",
+          "request": {
+            "name": "Record an action in the logbook",
+            "description": {
+              "content": "`occurred_at` is the date the action HAPPENED, past dates welcome: when the person says\n\"yesterday\" or \"last week\", compute that date and pass it. The call is idempotent on\n`(project, quest_id, label, occurred_at)`: send it again and you get the entry already\nrecorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes\nback rather than being written a second time, and `restored` is `true` in the answer.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "projects",
+                ":id",
+                "logbook"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the project."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"<string>\",\n  \"label\": \"<string>\",\n  \"occurred_at\": \"<string>\",\n  \"notes\": \"<string,null>\",\n  \"quest_id\": \"<string,null-uuid>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Correct a manual entry",
+          "request": {
+            "name": "Correct a manual entry",
+            "description": {
+              "content": "Field by field: only the fields you send change (empty `notes` clear them; the `label` never\nclears, so `null` leaves it as it was). `quest_id` files an entry under a quest after the\nfact, and `null` files it back under the project alone: it states a state, so it replays\nsafely both ways.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "logbook",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the logbook entry. Suite moves carry no id."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"<string>\",\n  \"label\": \"<string,null>\",\n  \"occurred_at\": \"<string>\",\n  \"notes\": \"<string,null>\",\n  \"quest_id\": \"<string,null-uuid>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Take a manual entry out of the logbook",
+          "request": {
+            "name": "Take a manual entry out of the logbook",
+            "description": {
+              "content": "The entry leaves the logbook, along with the annotation it placed on the curves, and waits in\nthe trash: `GET /projects/{id}/logbook?deleted=only` lists what is out and `POST\n/logbook/{id}/restore` brings one back. Idempotent. Do it when the person asked for it: it is\ntheir logbook.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "logbook",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the logbook entry. Suite moves carry no id."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Bring an entry back to the logbook",
+          "request": {
+            "name": "Bring an entry back to the logbook",
+            "description": {
+              "content": "Brings it back with its annotation. Idempotent.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "logbook",
+                ":id",
+                "restore"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the logbook entry. Suite moves carry no id."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Quests",
+      "description": {
+        "content": "What there is to do for the GEO work, and what the measurement holds for review.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "Read the quest file",
+          "request": {
+            "name": "Read the quest file",
+            "description": {
+              "content": "What there is to do for the GEO work, newest first, every active project by default. Each\nquest carries `journal_entries` and `last_entry_at`, how many actions were recorded against\nit and when the last one happened; the entries themselves are read with `GET\n/projects/{id}/logbook?quest_id=`. The open file also carries `pending`, the work the\nmeasurement itself is holding for review, composed on every read so it empties on its own as\nthe moves are made.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "quests"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "status",
+                  "value": "<string>",
+                  "description": "`open` by default; `done` and `dismissed` read the closed history."
+                },
+                {
+                  "disabled": true,
+                  "key": "project_id",
+                  "value": "<uuid>",
+                  "description": "Scopes the file to one project."
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Add a quest",
+          "request": {
+            "name": "Add a quest",
+            "description": {
+              "content": "`project_id` travels in the body: the file is account-wide, the project is data. The call is\nidempotent on `(project, title)` while the quest is open: send it again and you get the quest\nalready in the file, with `200` instead of `201`. A closed quest with the same title does not\nblock: doing the move again later is a new quest with its own history.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "quests"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"<uuid>\",\n  \"title\": \"<string>\",\n  \"notes\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Correct a quest",
+          "request": {
+            "name": "Correct a quest",
+            "description": {
+              "content": "Field by field: only the fields you send change (empty `notes` clear them; the `title` never\nclears, so `null` leaves it as it was). The status moves through its own calls.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "quests",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the quest."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"<string,null>\",\n  \"notes\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Set a quest done",
+          "request": {
+            "name": "Set a quest done",
+            "description": {
+              "content": "The move happened. Replayable; the last move is what the file remembers.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "quests",
+                ":id",
+                "complete"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the quest."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Set a quest aside",
+          "request": {
+            "name": "Set a quest aside",
+            "description": {
+              "content": "Replayable, and the quest stays in the closed history.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "quests",
+                ":id",
+                "dismiss"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the quest."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Put a closed quest back in the file",
+          "request": {
+            "name": "Put a closed quest back in the file",
+            "description": {
+              "content": "Sheet and dates intact, `closed_at` cleared: the same quest resumes, with its own history.\nReplayable.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "quests",
+                ":id",
+                "reopen"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the quest."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Competitor scans",
+      "description": {
+        "content": "A basket of up to 5 companies of one market, and the places that corroborate them.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the competitor scans of the account",
+          "request": {
+            "name": "List the competitor scans of the account",
+            "description": {
+              "content": "The scans of the account, newest first, without their list of places.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "competitor-scans"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "project_id",
+                  "value": "<uuid>"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Prepare a competitor scan, as a draft",
+          "request": {
+            "name": "Prepare a competitor scan, as a draft",
+            "description": {
+              "content": "Prepares a scan on a basket of up to 5 companies of the same market, as a DRAFT: the answer\ncarries the questions it derived for you to read, and the amount it would cost as\n`estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page\nis what tells two companies with the same name apart. Three companies or more and the places\nrank by recurrence, by how many of the basket each one covers.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "competitor-scans"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"<uuid>\",\n  \"subjects\": [\n    {\n      \"name\": \"<string>\",\n      \"website\": \"<string>\"\n    },\n    {\n      \"name\": \"<string>\",\n      \"website\": \"<string>\"\n    }\n  ],\n  \"title\": \"<string>\",\n  \"engine\": \"<string>\",\n  \"language\": \"<string>\",\n  \"country\": \"<string,null>\",\n  \"category\": \"<string>\",\n  \"usage\": \"<string>\",\n  \"templates\": [\n    \"<string>\",\n    \"<string>\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read one scan and its accumulated list of places",
+          "request": {
+            "name": "Read one scan and its accumulated list of places",
+            "description": {
+              "content": "Every place holds `subjects`, the number of the basket corroborated there, its `reach` (the\nway in), the `ai_authority` of the domain, its exact `pages`, and `client_present`, which\nsays whether the account already recorded a corroboration there. The list ACCUMULATES over\nevery check, deduplicated by URL, so `seen_in_checks` counts checks and never citations.\n`controlled` is what each company publishes on its own site, and `rivals` the competitive set\nthe engine names. To act on a place, add a quest with its URL.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "competitor-scans",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the competitor scan."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Reword the questions of a draft, or set its rescan cadence",
+          "request": {
+            "name": "Reword the questions of a draft, or set its rescan cadence",
+            "description": {
+              "content": "`questions` is the list of the ones to KEEP with the text to ask, an omitted `text` keeping\nthe current one; a question of the scan left out of the list is removed, and\n`estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the\nscan again on that cadence, `null` stops it: it states a state, and replays safely both ways.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "competitor-scans",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the competitor scan."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"questions\": [\n    {\n      \"id\": \"<uuid>\",\n      \"text\": \"<string>\"\n    },\n    {\n      \"id\": \"<uuid>\",\n      \"text\": \"<string>\"\n    }\n  ],\n  \"rescan_cadence\": \"<string>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Arm a competitor scan",
+          "request": {
+            "name": "Arm a competitor scan",
+            "description": {
+              "content": "The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount\nto the person first. Replaying it answers with the scan already armed.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "competitor-scans",
+                ":id",
+                "start"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the competitor scan."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Atlas",
+      "description": {
+        "content": "The map of the sources the AIs cite when they answer your trackers.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "List the Atlas of sources",
+          "request": {
+            "name": "List the Atlas of sources",
+            "description": {
+              "content": "The map of the sources the AIs cite when they answer your trackers. Every entry is a\nregistrable domain, so `fr.wikipedia.org` and `en.wikipedia.org` are one and the same source.\nThe Atlas you read lists the sources your own surveys surfaced, and it grows as you measure\nmore; the AI Authority scale stays computed across every measurement Epovest runs, which is\nwhat makes a 61 mean the same thing on your Atlas as on anyone else's.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "sources"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "domain",
+                  "value": "<string>",
+                  "description": "Keeps the domains containing that text."
+                },
+                {
+                  "disabled": true,
+                  "key": "engine",
+                  "value": "<string>",
+                  "description": "Keeps the sources that engine has cited at least once."
+                },
+                {
+                  "disabled": true,
+                  "key": "sort",
+                  "value": "<string>",
+                  "description": "`aa_chatgpt`, `aa_claude`, `aa_gemini`, `aa_perplexity`, `aa_mistral` and `aa_grok` each\ngive the ranking of one AI and keep only the sources that AI cites. The others order\nacross all AIs (`detections`, the default), by number of distinct engines (`engines`), by\nmost recent detection (`freshness`) or alphabetically (`domain`).\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "dir",
+                  "value": "<string>",
+                  "description": "Left out, each sort takes its natural way, strongest first for a ranking and A to Z for\n`domain`. Ascending is what answers \"where am I weakest\".\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "project_id",
+                  "value": "<string>",
+                  "description": "The map of one brand: the UUID of a project of the account, or `default` for the trackers\nfiled under none. Left out, the map covers every tracker of the account.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "page",
+                  "value": "1",
+                  "description": "Clamped, not rejected: ask for page 99 of 3 and you get page 3 back, with `pagination.page`\nsaying 3. Stop on `pagination.page >= pagination.pages`.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "per_page",
+                  "value": "25"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read one source by its id",
+          "request": {
+            "name": "Read one source by its id",
+            "description": {
+              "content": "The same entry the list carries.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "sources",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the source on the Atlas."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read the channels behind a source",
+          "request": {
+            "name": "Read the channels behind a source",
+            "description": {
+              "content": "The channels that published the videos the AIs cited when answering your questions. The order\nis the measure: how many of your questions the channel came back on, then videos, then\ncitations, so a channel that answers two of your questions with one well-titled video sits\nabove a busy channel cited twice on the same one. `you_are_there` is read from the\ncorroborations this account has recorded on that channel or on one of its videos.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "sources",
+                ":id",
+                "channels"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "project_id",
+                  "value": "<string>",
+                  "description": "The UUID of a project of the account, or `default` for the trackers filed under none."
+                }
+              ],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the source on the Atlas."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Account",
+      "description": {
+        "content": "The settings of the account: billing identity, language and time zone.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "Read the settings of the account",
+          "request": {
+            "name": "Read the settings of the account",
+            "description": {
+              "content": "The legal name, the billing country, the postal address and the intra-EU VAT number, plus the\nlanguage we write to the account in and the time zone its hours are shown in. Read before you\nwrite: only the fields you send change, so this answer is what tells you the value of\neverything you are leaving alone. `language` and `timezone` always come back with the value\nin force, `en` and `UTC` by default.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "account"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Change the settings of the account",
+          "request": {
+            "name": "Change the settings of the account",
+            "description": {
+              "content": "Only the fields you send change. `billing_country`, `billing_address` and\n`intra_eu_vat_number` clear when you send `null`; `name`, `language` and `timezone` keep their\nvalue on `null`, so name the language or the time zone you want. A postal address and a VAT\nnumber travel with `billing_country`: send the country in the same call, and the VAT number\ngoes with an EU country. What you write applies to the invoices issued from then on. Writing\nthe billing identity is owner only. Signing in is set up in the app: the email address, the\npassword and the second factor are confirmed there by the person themselves.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "account"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"<string,null>\",\n  \"billing_country\": \"<string,null>\",\n  \"billing_address\": [\n    \"<string>\",\n    \"<string>\"\n  ],\n  \"intra_eu_vat_number\": \"<string,null>\",\n  \"language\": \"<string,null>\",\n  \"timezone\": \"<string,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Credits",
+      "description": {
+        "content": "The prepaid balance, what it is worth in months, and the hosted top-up page.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "Read the prepaid credit balance",
+          "request": {
+            "name": "Read the prepaid credit balance",
+            "description": {
+              "content": "Epovest is prepaid: measurement debits a credit balance. Credits never expire, and reading\nstays open: an account reads its whole series whenever it comes back, however long it has\nbeen idle, and spends the balance it already has. `suggested_topups` carries three amounts\nderived from the monthly pace of the account, worth one, three and six months of it: take one\nof these when the person leaves the amount to you.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "credits"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Prepare a top-up and return the hosted payment link",
+          "request": {
+            "name": "Prepare a top-up and return the hosted payment link",
+            "description": {
+              "content": "Emits the top-up invoice and returns the hosted payment page: nothing is charged by the call\nitself. Hand `payment_url` to the person; they approve the amount there, and once they pay,\nthe balance updates on its own and the trackers that ran out of credit resume. The amount\ngoes in one of two units, one per speaker: send exactly one of them, and a key set to `null`\ncounts as absent. Amounts are always in the wallet currency of the account, which `GET\n/credits` gives. The response echoes the amount in both units. Owner only.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "credits",
+                "topup"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"<number,string,null>\",\n  \"amount_minor\": \"<integer,null>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Usage",
+      "description": {
+        "content": "What the account has spent, by month, by cost line, by project and by tracker.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "Read what the account has spent",
+          "request": {
+            "name": "Read what the account has spent",
+            "description": {
+              "content": "`GET /credits` says what is left to spend; this says what has been spent, and on what: the\nledger entries, plus the same amounts by month, by cost line, by project and by tracker. The\namounts outside `by_month` are a cumulative total over `period`, never a monthly figure, so\nquote the period alongside the amount. `this_month_forecast` is the month in progress: report\nit as a forecast, never as spend.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "usage"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "key": "month",
+                  "value": "<string>",
+                  "description": "`YYYY-MM` narrows everything to one month."
+                },
+                {
+                  "disabled": true,
+                  "key": "type",
+                  "value": "<string>",
+                  "description": "Narrows `entries[]` alone, since both breakdowns are spend by nature."
+                },
+                {
+                  "disabled": true,
+                  "key": "page",
+                  "value": "1",
+                  "description": "Clamped, not rejected: ask for page 99 of 3 and you get page 3 back, with `pagination.page`\nsaying 3. Stop on `pagination.page >= pagination.pages`.\n"
+                },
+                {
+                  "disabled": true,
+                  "key": "per_page",
+                  "value": "25"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "Support",
+      "description": {
+        "content": "The humans behind Epovest, and the threads they answer in.",
+        "type": "text/plain"
+      },
+      "item": [
+        {
+          "name": "Write to the support team",
+          "request": {
+            "name": "Write to the support team",
+            "description": {
+              "content": "Reaches the humans behind Epovest: report a problem, suggest an improvement, ask a question.\nUse it when a call refuses what should work, when something the user needs is missing, or\nwhen the user asks you to tell us something. We read every message, and early feedback shapes\nwhat gets built. The answer comes back in the same thread: read it with `GET\n/support/threads/{id}` and relay it to the user. Threads are shared with the members of the\naccount, and a message written by an integration is signed as such. Sending is capped at ten\nmessages per day per credential.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "support",
+                "messages"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": null,
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"<string>\",\n  \"subject\": \"<string>\",\n  \"kind\": \"<string>\",\n  \"thread_id\": \"<uuid>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "List the support threads of the account",
+          "request": {
+            "name": "List the support threads of the account",
+            "description": {
+              "content": "The threads of the account, most recent first.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "support",
+                "threads"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Read one thread with its messages",
+          "request": {
+            "name": "Read one thread with its messages",
+            "description": {
+              "content": "One thread with its messages, answers of the support team included.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "support",
+                "threads",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "disabled": false,
+                  "type": "any",
+                  "value": "<uuid>",
+                  "key": "id",
+                  "description": "(Required) The id of the support thread."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": null
+          },
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ],
+      "event": []
+    }
+  ],
+  "event": [],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.epovest.com/v1",
+      "type": "string",
+      "description": "The base URL of the REST API v1."
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "string",
+      "description": "Your Epovest API key, `epo_...`. Created by the owner of the account in the app."
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{apiKey}}",
+        "type": "string"
+      }
+    ]
+  },
+  "info": {
+    "name": "Epovest API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": {
+      "content": "Measure how AI assistants answer the questions your market asks, and shape those answers.\n\nEvery call carries an API key of your Epovest account in the `Authorization` header. Set it once,\nin the `apiKey` variable of this collection: the owner of the account creates one in the app, at\nhttps://app.epovest.com/account/api-keys.\n\nThis collection is generated from the OpenAPI 3.1 description the API serves at\nhttps://epovest.com/docs/openapi.json. The prose reference is at https://epovest.com/docs/api.md,\nand the task recipes at https://epovest.com/docs/recipes.md.",
+      "type": "text/markdown"
+    }
+  }
+}
