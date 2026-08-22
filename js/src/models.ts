@@ -1,0 +1,81 @@
+/**
+ * GENERATED FILE, do not edit: `npm run generate` rewrites it from
+ * `docs/openapi.yaml`, the description of the API this SDK speaks.
+ */
+
+import type { components } from './schema.js';
+
+/** Every named object of the API, one alias per schema of the description. */
+export type Error = components['schemas']['Error'];
+export type Pagination = components['schemas']['Pagination'];
+export type ArchiveState = components['schemas']['ArchiveState'];
+export type Engine = components['schemas']['Engine'];
+export type SurveyFrequency = components['schemas']['SurveyFrequency'];
+export type SurveyResolution = components['schemas']['SurveyResolution'];
+export type AnalystType = components['schemas']['AnalystType'];
+export type MentionSentiment = components['schemas']['MentionSentiment'];
+export type TrackerStatus = components['schemas']['TrackerStatus'];
+export type PauseReason = components['schemas']['PauseReason'];
+export type SurveyStatus = components['schemas']['SurveyStatus'];
+export type SurfaceType = components['schemas']['SurfaceType'];
+export type ChecklistScope = components['schemas']['ChecklistScope'];
+export type ChecklistItemKind = components['schemas']['ChecklistItemKind'];
+export type RequestChannel = components['schemas']['RequestChannel'];
+export type MonitoringCadence = components['schemas']['MonitoringCadence'];
+export type LogbookCategory = components['schemas']['LogbookCategory'];
+export type QuestStatus = components['schemas']['QuestStatus'];
+export type SupportMessageKind = components['schemas']['SupportMessageKind'];
+export type CompetitorTemplate = components['schemas']['CompetitorTemplate'];
+export type PlaceReach = components['schemas']['PlaceReach'];
+export type SpendCategory = components['schemas']['SpendCategory'];
+export type EngineAuthority = components['schemas']['EngineAuthority'];
+export type ProjectRef = components['schemas']['ProjectRef'];
+export type Keyword = components['schemas']['Keyword'];
+export type Tracker = components['schemas']['Tracker'];
+export type TrackerCreate = components['schemas']['TrackerCreate'];
+export type TrackerUpdate = components['schemas']['TrackerUpdate'];
+export type Survey = components['schemas']['Survey'];
+export type Score = components['schemas']['Score'];
+export type ResponseSource = components['schemas']['ResponseSource'];
+export type ResponseMention = components['schemas']['ResponseMention'];
+export type EngineResponse = components['schemas']['EngineResponse'];
+export type KeywordDiscovery = components['schemas']['KeywordDiscovery'];
+export type DomainOrDomains = components['schemas']['DomainOrDomains'];
+export type Canon = components['schemas']['Canon'];
+export type CanonFields = components['schemas']['CanonFields'];
+export type CanonVersion = components['schemas']['CanonVersion'];
+export type Project = components['schemas']['Project'];
+export type ProjectEnvelope = components['schemas']['ProjectEnvelope'];
+export type LinkTargets = components['schemas']['LinkTargets'];
+export type ChecklistCell = components['schemas']['ChecklistCell'];
+export type CustomCheck = components['schemas']['CustomCheck'];
+export type Checklist = components['schemas']['Checklist'];
+export type DomainAuthority = components['schemas']['DomainAuthority'];
+export type Surface = components['schemas']['Surface'];
+export type SurfaceEnvelope = components['schemas']['SurfaceEnvelope'];
+export type SurfaceCheckEnvelope = components['schemas']['SurfaceCheckEnvelope'];
+export type DroppedChecklistColumn = components['schemas']['DroppedChecklistColumn'];
+export type ChecklistTick = components['schemas']['ChecklistTick'];
+export type LinkSighting = components['schemas']['LinkSighting'];
+export type PageCheck = components['schemas']['PageCheck'];
+export type Corroboration = components['schemas']['Corroboration'];
+export type CorroborationEnvelope = components['schemas']['CorroborationEnvelope'];
+export type CorroborationCandidate = components['schemas']['CorroborationCandidate'];
+export type LogbookItem = components['schemas']['LogbookItem'];
+export type LogbookEntryEnvelope = components['schemas']['LogbookEntryEnvelope'];
+export type Quest = components['schemas']['Quest'];
+export type QuestEnvelope = components['schemas']['QuestEnvelope'];
+export type QuestPending = components['schemas']['QuestPending'];
+export type CompetitorScan = components['schemas']['CompetitorScan'];
+export type CompetitorScanEnvelope = components['schemas']['CompetitorScanEnvelope'];
+export type CompetitorPlacePage = components['schemas']['CompetitorPlacePage'];
+export type CompetitorScanReport = components['schemas']['CompetitorScanReport'];
+export type Source = components['schemas']['Source'];
+export type SourceChannels = components['schemas']['SourceChannels'];
+export type Account = components['schemas']['Account'];
+export type Credits = components['schemas']['Credits'];
+export type SpendLine = components['schemas']['SpendLine'];
+export type ProjectSpend = components['schemas']['ProjectSpend'];
+export type TrackerSpend = components['schemas']['TrackerSpend'];
+export type Usage = components['schemas']['Usage'];
+export type SupportThread = components['schemas']['SupportThread'];

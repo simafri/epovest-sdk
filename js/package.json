@@ -1,0 +1,64 @@
+{
+  "name": "epovest",
+  "version": "1.0.1",
+  "description": "The official JavaScript and TypeScript SDK for the Epovest API: measure how AI assistants answer the questions your market asks, and shape those answers.",
+  "keywords": [
+    "epovest",
+    "ai-visibility",
+    "geo",
+    "generative-engine-optimization",
+    "chatgpt",
+    "claude",
+    "gemini",
+    "perplexity",
+    "brand-monitoring",
+    "sdk",
+    "api-client",
+    "mcp"
+  ],
+  "homepage": "https://epovest.com",
+  "bugs": {
+    "url": "https://github.com/simafri/epovest-sdk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/simafri/epovest-sdk.git",
+    "directory": "js"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsup",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run generate && npm run typecheck && npm run test",
+    "prepublishOnly": "npm run check"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.4.4",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "yaml": "^2.6.1"
+  }
+}
