@@ -13,9 +13,14 @@ language. Each one covers the whole REST API v1, one method per route.
 | Command line | the same npm package | `npx epovest --help` | [`js/README.md`](js/README.md#on-the-command-line) |
 | Python | [`epovest`](https://pypi.org/project/epovest/) on PyPI | `pip install epovest` | [`python/`](python) |
 | PHP | [`epovest/epovest-php`](https://packagist.org/packages/epovest/epovest-php) on Packagist | `composer require epovest/epovest-php` | [`php/`](php) |
+| Go | [`github.com/simafri/epovest-sdk/go`](https://pkg.go.dev/github.com/simafri/epovest-sdk/go) | `go get github.com/simafri/epovest-sdk/go` | [`go/`](go) |
 
 The `composer.json` at the root is the manifest of the PHP package: Composer and Packagist read one
 package from one repository, and its code lives in [`php/`](php).
+
+The Go module is addressed by its path rather than by a registry, so it is the directory itself that
+publishes it: `go/` here is `github.com/simafri/epovest-sdk/go`, and a version is the tag
+`go/vX.Y.Z`. It carries no dependency at all, the standard library alone.
 
 The same API is also a [Postman collection](postman), 70 requests ready to send: import it, set your
 key once, and every request inherits it.
