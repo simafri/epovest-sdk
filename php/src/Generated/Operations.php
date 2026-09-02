@@ -48,7 +48,9 @@ trait Operations
      *
      * Creates a tracker in draft: it measures nothing until started. Starting it launches its first
      * survey immediately, unless it carries a chosen `next_survey_at` still in the future, in which
-     * case the grid starts on that date. Manager or above.
+     * case the grid starts on that date. That first survey runs on every frequency, `on_demand`
+     * included, where it is also the last one until `POST /trackers/{id}/survey` asks for another.
+     * Manager or above.
      *
      * `POST /trackers`. Scope: `write`. MCP tool: `create_tracker`.
      *
@@ -114,8 +116,9 @@ trait Operations
     /**
      * Start or restart the measurement.
      *
-     * Starts the measurement against the credit balance. Replaying it on a tracker already
-     * measuring answers with that tracker. Owner only.
+     * Starts the measurement against the credit balance, and its first survey runs there and then,
+     * whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
+     * on a tracker already measuring answers with that tracker. Owner only.
      *
      * `POST /trackers/{id}/start`. Scope: `write`. MCP tool: `start_tracker`.
      *
@@ -136,8 +139,10 @@ trait Operations
      *
      * Runs one survey NOW: the anchor, the frequency and the date of the next scheduled survey are
      * untouched. Answers `201` with the survey, which carries `on_demand: true` and `requested_at`;
-     * its point joins the series under the same period, told apart by `on_demand`. Debits the
-     * balance like any survey. While one is still running, answers `200` with THAT survey.
+     * its point joins the series under the same period, told apart by `on_demand`. On a tracker
+     * whose frequency is `on_demand`, this is where every survey after the first one comes from.
+     * Debits the balance like any survey. While one is still running, answers `200` with THAT
+     * survey.
      * A refusal never pauses the tracker: the schedule asked for nothing and keeps running.
      * Owner only.
      *

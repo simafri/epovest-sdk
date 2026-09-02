@@ -24,7 +24,7 @@ class ArchiveState(TypedDict):
 Engine: TypeAlias = Literal["chatgpt", "claude", "gemini", "perplexity", "mistral", "grok"]
 
 
-SurveyFrequency: TypeAlias = Literal["monthly", "weekly", "daily"]
+SurveyFrequency: TypeAlias = Literal["monthly", "weekly", "daily", "on_demand"]
 
 
 SurveyResolution: TypeAlias = Literal["hd", "full_hd", "4k", "8k"]

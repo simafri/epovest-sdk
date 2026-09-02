@@ -8,7 +8,7 @@
  */
 
 /** The version this client announces in its `User-Agent`. Kept level with package.json by a test. */
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 
 /** The canonical base URL of the REST API v1. */
 export const DEFAULT_BASE_URL = 'https://api.epovest.com/v1';

@@ -1,6 +1,7 @@
 # epovest
 
-The official JavaScript and TypeScript SDK for the [Epovest](https://epovest.com) API.
+The official JavaScript and TypeScript SDK, and command line, for the [Epovest](https://epovest.com)
+API.
 
 With Epovest, businesses make AIs recommend them. From the questions their customers ask to the
 sources that shape the answers, everything is measured, dated and verifiable. And everything leads to
@@ -14,11 +15,18 @@ API serves at [epovest.com/docs/openapi.json](https://epovest.com/docs/openapi.j
 - Fully typed: request bodies, query parameters and responses, from the description itself.
 - Zero runtime dependencies, on the platform `fetch`. Node 18 and above, Bun, Deno, workers, browsers.
 - ESM and CommonJS.
+- The same 70 routes on the command line, for a shell, a cron or a CI job.
 
 ## Install
 
 ```bash
 npm install epovest
+```
+
+The package also carries the `epovest` command. Run it without installing anything:
+
+```bash
+npx epovest list-trackers
 ```
 
 ## Quickstart
@@ -160,6 +168,129 @@ the platform reported.
 header names: the budget refuses the call before it runs. A network failure or a `5xx` is sent again
 on reads alone, so a write that may have landed is yours to replay, when you decide it should be.
 `maxRetries` sets how many times, and `0` turns it off.
+
+## On the command line
+
+The package installs the `epovest` command, which is the same 70 routes with one command each. The
+name of a command is the name of its method, in kebab-case, and the name of its MCP tool works just
+as well, so `get-results` and `get_results` are the same call.
+
+```bash
+export EPOVEST_API_KEY=epo_...
+
+epovest list-trackers
+epovest get-tracker 018f2c1e-...
+epovest get-results 018f2c1e-... --analyst keyword_presence --engine claude
+epovest create-tracker --body @tracker.json
+```
+
+Arguments of the route come first, its query parameters are flags, and a JSON body is passed with
+`--body`, written on the line, as `@file.json`, or as `-` to read the standard input:
+
+```bash
+jq '.title = "Market watch"' template.json | epovest create-tracker --body -
+```
+
+The answer is JSON on the standard output, indented for reading and on one line with `--compact`,
+so it pipes straight into `jq`:
+
+```bash
+epovest list-sources --sort detections --per-page 100 --compact | jq -r '.sources[].domain'
+```
+
+### Finding your way
+
+`epovest --help` lists every command grouped by area, and `epovest help <command>` says what one
+takes, what each flag accepts and which MCP tool wraps it. Both read from the same OpenAPI
+description the API serves, so they say what the API says:
+
+```console
+$ epovest help get-responses
+get-responses: Read the raw answers of one engine
+
+  epovest get-responses <id> [flags]
+
+Flags:
+  --engine <value>    One of: chatgpt, claude, gemini, perplexity, mistral, grok.
+  --tone <value>      The answers where the sentiment analyst judged a keyword mention with
+                      that tone. One of: positive, neutral, negative.
+  ...
+
+GET /trackers/{id}/responses. Scope: read. MCP tool: get_responses.
+```
+
+### Options, on every command
+
+| Option | What it does |
+|---|---|
+| `--api-key <key>` | The API key. Defaults to `EPOVEST_API_KEY`. |
+| `--base-url <url>` | The base URL of the API. Defaults to `EPOVEST_BASE_URL`. |
+| `--body <json>` | The JSON body: written here, as `@file.json`, or as `-` for the standard input. |
+| `--timeout <ms>` | Milliseconds before a request is abandoned. `0` waits as long as it takes. |
+| `--retries <n>` | How many times a refused request is sent again. |
+| `--compact` | One line of JSON instead of an indented document. |
+| `--help`, `-h` | What a command does, what it takes and what its flags accept. |
+| `--version` | The version of the command. |
+
+### In a CI job
+
+The command answers with a code a script can branch on, and a refusal of the API arrives on the
+standard error as the envelope itself, so the slug stays readable in a log:
+
+| Code | What happened |
+|---|---|
+| `0` | The API answered, and the answer is on the standard output. |
+| `1` | The call did not succeed. A refusal of the API puts its envelope on the standard error. |
+| `2` | The command line was wrong, or no API key was given. |
+| `3` | The request never reached Epovest. |
+
+```bash
+scores=$(epovest get-results "$TRACKER" --analyst keyword_presence --compact)
+
+case $? in
+  0) echo "$scores" | jq '.scores | length' ;;
+  2) echo 'Check the command line.' >&2 ; exit 1 ;;
+  *) echo 'Epovest did not answer the scores.' >&2 ; exit 1 ;;
+esac
+```
+
+### In GitHub Actions
+
+`npx` runs the command straight from the registry, so a workflow needs no install step of its own.
+Put the key in a repository secret and read it from the environment:
+
+```yaml
+name: ai-visibility
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Read the citation rate of the latest period
+        env:
+          EPOVEST_API_KEY: ${{ secrets.EPOVEST_API_KEY }}
+          TRACKER: ${{ vars.EPOVEST_TRACKER_ID }}
+        run: |
+          rate=$(npx --yes epovest get-results "$TRACKER" --analyst keyword_presence --compact \
+            | jq '[.scores[] | select(.favorite and .citation_rate != null)]
+                  | sort_by(.period_start) | last | .citation_rate')
+
+          echo "Citation rate: $rate" >> "$GITHUB_STEP_SUMMARY"
+          awk -v rate="$rate" 'BEGIN { exit (rate >= 0.4 ? 0 : 1) }'
+```
+
+Two more shapes that fit a workflow: `epovest survey-now "$TRACKER"` measures on the day a release
+goes out, and `epovest create-logbook-entry --body @release.json` records what changed, so the curve
+carries the reason next to the date.
 
 ## Also available as MCP
 

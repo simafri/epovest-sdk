@@ -17,7 +17,9 @@ export interface paths {
          * Create a tracker, in draft
          * @description Creates a tracker in draft: it measures nothing until started. Starting it launches its first
          *     survey immediately, unless it carries a chosen `next_survey_at` still in the future, in which
-         *     case the grid starts on that date. Manager or above.
+         *     case the grid starts on that date. That first survey runs on every frequency, `on_demand`
+         *     included, where it is also the last one until `POST /trackers/{id}/survey` asks for another.
+         *     Manager or above.
          */
         post: operations["createTracker"];
         delete?: never;
@@ -72,8 +74,9 @@ export interface paths {
         put?: never;
         /**
          * Start or restart the measurement
-         * @description Starts the measurement against the credit balance. Replaying it on a tracker already
-         *     measuring answers with that tracker. Owner only.
+         * @description Starts the measurement against the credit balance, and its first survey runs there and then,
+         *     whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
+         *     on a tracker already measuring answers with that tracker. Owner only.
          */
         post: operations["startTracker"];
         delete?: never;
@@ -98,8 +101,10 @@ export interface paths {
          * Run one survey now, on top of the schedule
          * @description Runs one survey NOW: the anchor, the frequency and the date of the next scheduled survey are
          *     untouched. Answers `201` with the survey, which carries `on_demand: true` and `requested_at`;
-         *     its point joins the series under the same period, told apart by `on_demand`. Debits the
-         *     balance like any survey. While one is still running, answers `200` with THAT survey.
+         *     its point joins the series under the same period, told apart by `on_demand`. On a tracker
+         *     whose frequency is `on_demand`, this is where every survey after the first one comes from.
+         *     Debits the balance like any survey. While one is still running, answers `200` with THAT
+         *     survey.
          *     A refusal never pauses the tracker: the schedule asked for nothing and keeps running.
          *     Owner only.
          */
@@ -1513,10 +1518,10 @@ export interface components {
          */
         Engine: "chatgpt" | "claude" | "gemini" | "perplexity" | "mistral" | "grok";
         /**
-         * @description The pace of the surveys.
+         * @description The pace of the surveys. `on_demand` puts the tracker on no schedule: starting it runs one survey, and every survey after that comes from `POST /trackers/{id}/survey`.
          * @enum {string}
          */
-        SurveyFrequency: "monthly" | "weekly" | "daily";
+        SurveyFrequency: "monthly" | "weekly" | "daily" | "on_demand";
         /**
          * @description Repetitions of every question per engine and survey: `hd`=1, `full_hd`=3, `4k`=6, `8k`=9.
          * @enum {string}
@@ -1646,6 +1651,7 @@ export interface components {
             notify_on_survey: boolean;
             /** @description Recalculated from the configuration on every read, in minor units of `currency`. */
             cost_per_survey_minor: number;
+            /** @description What a month at this configuration consumes. `0` on an `on_demand` tracker, which is the true figure: nothing runs on a pace, and `cost_per_survey_minor` is what one reading costs. */
             monthly_estimate_minor: number;
             /** @description The wallet currency of the account. */
             currency: string;
@@ -1656,7 +1662,8 @@ export interface components {
             /**
              * Format: date-time
              * @description When the next survey runs. A past instant means within the hour; null when nothing is
-             *     scheduled, which is a paused tracker, or a draft whose first survey runs at start.
+             *     scheduled, which is a paused tracker, a draft whose first survey runs at start, or an
+             *     `on_demand` tracker, whose next survey is a call rather than a date.
              */
             next_survey_at: string | null;
             pause_reason: components["schemas"]["PauseReason"];
@@ -1690,7 +1697,9 @@ export interface components {
             notify_on_survey: boolean;
             /**
              * @description When the first survey runs, ISO 8601 with a date AND a time (`2026-08-01T09:00`), strictly
-             *     in the future, read as UTC without an offset. Omitted, the first survey runs at start.
+             *     in the future, read as UTC without an offset. Omitted, the first survey runs at start. It
+             *     goes with a frequency that has a pace: sent alongside `on_demand` it answers `422`, and
+             *     `POST /trackers/{id}/survey` is the move it was reaching for.
              */
             next_survey_at?: string;
             /** @description The UUID of a project of the account, or `default` for none. Omitted, the tracker files under Default. */

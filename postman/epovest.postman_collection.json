@@ -51,7 +51,7 @@
           "request": {
             "name": "Create a tracker, in draft",
             "description": {
-              "content": "Creates a tracker in draft: it measures nothing until started. Starting it launches its first\nsurvey immediately, unless it carries a chosen `next_survey_at` still in the future, in which\ncase the grid starts on that date. Manager or above.\n",
+              "content": "Creates a tracker in draft: it measures nothing until started. Starting it launches its first\nsurvey immediately, unless it carries a chosen `next_survey_at` still in the future, in which\ncase the grid starts on that date. That first survey runs on every frequency, `on_demand`\nincluded, where it is also the last one until `POST /trackers/{id}/survey` asks for another.\nManager or above.\n",
               "type": "text/plain"
             },
             "url": {
@@ -191,7 +191,7 @@
           "request": {
             "name": "Start or restart the measurement",
             "description": {
-              "content": "Starts the measurement against the credit balance. Replaying it on a tracker already\nmeasuring answers with that tracker. Owner only.\n",
+              "content": "Starts the measurement against the credit balance, and its first survey runs there and then,\nwhatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it\non a tracker already measuring answers with that tracker. Owner only.\n",
               "type": "text/plain"
             },
             "url": {
@@ -233,7 +233,7 @@
           "request": {
             "name": "Run one survey now, on top of the schedule",
             "description": {
-              "content": "Runs one survey NOW: the anchor, the frequency and the date of the next scheduled survey are\nuntouched. Answers `201` with the survey, which carries `on_demand: true` and `requested_at`;\nits point joins the series under the same period, told apart by `on_demand`. Debits the\nbalance like any survey. While one is still running, answers `200` with THAT survey.\nA refusal never pauses the tracker: the schedule asked for nothing and keeps running.\nOwner only.\n",
+              "content": "Runs one survey NOW: the anchor, the frequency and the date of the next scheduled survey are\nuntouched. Answers `201` with the survey, which carries `on_demand: true` and `requested_at`;\nits point joins the series under the same period, told apart by `on_demand`. On a tracker\nwhose frequency is `on_demand`, this is where every survey after the first one comes from.\nDebits the balance like any survey. While one is still running, answers `200` with THAT\nsurvey.\nA refusal never pauses the tracker: the schedule asked for nothing and keeps running.\nOwner only.\n",
               "type": "text/plain"
             },
             "url": {

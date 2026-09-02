@@ -10,6 +10,7 @@ language. Each one covers the whole REST API v1, one method per route.
 | Language | Package | Install | Source |
 |---|---|---|---|
 | JavaScript, TypeScript | [`epovest`](https://www.npmjs.com/package/epovest) on npm | `npm install epovest` | [`js/`](js) |
+| Command line | the same npm package | `npx epovest --help` | [`js/README.md`](js/README.md#on-the-command-line) |
 | Python | [`epovest`](https://pypi.org/project/epovest/) on PyPI | `pip install epovest` | [`python/`](python) |
 | PHP | [`epovest/epovest-php`](https://packagist.org/packages/epovest/epovest-php) on Packagist | `composer require epovest/epovest-php` | [`php/`](php) |
 
@@ -26,9 +27,12 @@ The API describes itself in OpenAPI 3.1, served at
 from that one file: the types of each route and each object, the method per operation, its summary,
 the scope of API key it takes and the name of the matching MCP tool.
 
+The `epovest` command comes from that same file: one command per route, its arguments, its flags and
+the values each flag accepts, so `epovest --help` lists the API as the description declares it.
+
 The continuous integration replays each generator and refuses a difference, so what is published is
-what the description says. One capability keeps one name across the REST API, the MCP server and
-every SDK: an agent that moves from one surface to another learns nothing twice.
+what the description says. One capability keeps one name across the REST API, the MCP server, the
+command line and every SDK: an agent that moves from one surface to another learns nothing twice.
 
 ## The API in one minute
 
