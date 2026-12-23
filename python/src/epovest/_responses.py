@@ -229,11 +229,13 @@ ConvertCorroborationToSurfaceResponse: TypeAlias = SurfaceEnvelope
 
 class ListCorroborationCandidatesResponse(TypedDict):
     candidates: list[CorroborationCandidate]
+    dismissed: list[str]
     surveys_scanned: int
 
 
 class DismissCorroborationCandidateResponse(TypedDict):
-    dismissed: str
+    dismissed: NotRequired[str]
+    restored: NotRequired[str]
 
 
 class GetLogbookResponse(TypedDict):

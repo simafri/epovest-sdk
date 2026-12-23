@@ -23,6 +23,9 @@ trait Operations
      */
     abstract public function request(string $method, string $path, array $query = [], ?array $body = null): array;
 
+    /** One value of a path, escaped, provided by the class that uses this trait. */
+    abstract private static function segment(string $name, string $value): string;
+
     /**
      * List the trackers of the account.
      *
@@ -36,7 +39,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function listTrackers(?string $project = null): array
     {
@@ -61,7 +64,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function createTracker(array $body): array
     {
@@ -81,21 +84,35 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getTracker(string $id): array
     {
-        return $this->request('GET', '/trackers/'.rawurlencode($id));
+        return $this->request('GET', '/trackers/'.self::segment('id', $id));
     }
 
     /**
      * Update the configuration of a tracker.
      *
      * Takes the same fields as the creation, all optional: only the fields you send change, and a
-     * sent list replaces the previous one entirely. Keywords, analysts and the title apply in
-     * place. Changing the prompts, engines, frequency or resolution of a tracker that has measured
-     * creates a new version: the score series continues across versions, and the response carries
-     * the new tracker with its new id, next to `version_created`. Manager or above.
+     * sent list replaces the previous one entirely: to add a keyword, send the whole list with the
+     * new one in it. A keyword or an analyst left out stops being tracked, and sending it again
+     * brings it back with its history. Keywords, analysts and the title apply in place. Changing
+     * the prompts, engines, frequency or resolution of a version that HAS measured creates a new
+     * version: the score series continues across versions, and the response carries the new
+     * tracker with its new id, next to `version_created`. A version that has not measured yet is
+     * amended in place and keeps its id, so `version_created` is `false`.
+     *
+     * On a tracker that is measuring, a new version takes its own survey of the current period
+     * within the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the
+     * future makes it wait: name the amount to the person first.
+     *
+     * A paused tracker takes all of it, the collection settings included. The call writes the
+     * configuration and nothing else: no survey runs, no credit is reserved, the tracker stays
+     * paused with its `pause_reason`, and what you set takes effect at the next
+     * `POST /trackers/{id}/start`. A version created this way is born paused as well. Manager or
+     * above.
      *
      * `PATCH /trackers/{id}`. Scope: `write`. MCP tool: `update_tracker`.
      *
@@ -106,19 +123,22 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateTracker(string $id, array $body): array
     {
-        return $this->request('PATCH', '/trackers/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/trackers/'.self::segment('id', $id), [], $body);
     }
 
     /**
      * Start or restart the measurement.
      *
      * Starts the measurement against the credit balance, and its first survey runs there and then,
-     * whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
-     * on a tracker already measuring answers with that tracker. Owner only.
+     * whatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,
+     * nothing runs until that moment, and that holds for a date chosen while the tracker was paused.
+     * Restarting a paused tracker picks its schedule back up, at whatever configuration it carries
+     * now. Replaying it on a tracker already measuring answers with that tracker. Owner only.
      *
      * `POST /trackers/{id}/start`. Scope: `write`. MCP tool: `start_tracker`.
      *
@@ -127,11 +147,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function startTracker(string $id): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/start');
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/start');
     }
 
     /**
@@ -153,11 +174,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function surveyNow(string $id): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/survey');
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/survey');
     }
 
     /**
@@ -173,11 +195,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function pauseTracker(string $id): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/pause');
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/pause');
     }
 
     /**
@@ -197,11 +220,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function archiveTracker(string $id, ?array $body = null): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/archive', [], $body);
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/archive', [], $body);
     }
 
     /**
@@ -218,11 +242,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function listSurveys(string $id): array
     {
-        return $this->request('GET', '/trackers/'.rawurlencode($id).'/surveys');
+        return $this->request('GET', '/trackers/'.self::segment('id', $id).'/surveys');
     }
 
     /**
@@ -237,11 +262,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getResults(string $id, ?string $analyst = null, ?string $engine = null): array
     {
-        return $this->request('GET', '/trackers/'.rawurlencode($id).'/scores', ['analyst' => $analyst, 'engine' => $engine]);
+        return $this->request('GET', '/trackers/'.self::segment('id', $id).'/scores', ['analyst' => $analyst, 'engine' => $engine]);
     }
 
     /**
@@ -259,7 +285,8 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getResponses(
         string $id,
@@ -273,7 +300,7 @@ trait Operations
         ?int $per_page = null,
     ): array
     {
-        return $this->request('GET', '/trackers/'.rawurlencode($id).'/responses', ['engine' => $engine, 'q' => $q, 'question' => $question, 'survey' => $survey, 'tone' => $tone, 'include' => $include, 'page' => $page, 'per_page' => $per_page]);
+        return $this->request('GET', '/trackers/'.self::segment('id', $id).'/responses', ['engine' => $engine, 'q' => $q, 'question' => $question, 'survey' => $survey, 'tone' => $tone, 'include' => $include, 'page' => $page, 'per_page' => $per_page]);
     }
 
     /**
@@ -290,11 +317,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function listKeywordDiscoveries(string $id): array
     {
-        return $this->request('GET', '/trackers/'.rawurlencode($id).'/discoveries');
+        return $this->request('GET', '/trackers/'.self::segment('id', $id).'/discoveries');
     }
 
     /**
@@ -314,11 +342,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function acceptKeywordDiscovery(string $id, array $body): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/discoveries/accept', [], $body);
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/discoveries/accept', [], $body);
     }
 
     /**
@@ -336,11 +365,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function dismissKeywordDiscovery(string $id, array $body): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/discoveries/dismiss', [], $body);
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/discoveries/dismiss', [], $body);
     }
 
     /**
@@ -358,11 +388,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function restoreKeywordDiscovery(string $id, array $body): array
     {
-        return $this->request('POST', '/trackers/'.rawurlencode($id).'/discoveries/restore', [], $body);
+        return $this->request('POST', '/trackers/'.self::segment('id', $id).'/discoveries/restore', [], $body);
     }
 
     /**
@@ -379,7 +410,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function listProjects(): array
     {
@@ -400,7 +431,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function createProject(array $body): array
     {
@@ -421,11 +452,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function renameProject(string $id, array $body): array
     {
-        return $this->request('PATCH', '/projects/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/projects/'.self::segment('id', $id), [], $body);
     }
 
     /**
@@ -443,11 +475,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getCanon(string $id): array
     {
-        return $this->request('GET', '/projects/'.rawurlencode($id).'/canon');
+        return $this->request('GET', '/projects/'.self::segment('id', $id).'/canon');
     }
 
     /**
@@ -468,11 +501,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateProjectCanon(string $id, array $body): array
     {
-        return $this->request('PATCH', '/projects/'.rawurlencode($id).'/canon', [], $body);
+        return $this->request('PATCH', '/projects/'.self::segment('id', $id).'/canon', [], $body);
     }
 
     /**
@@ -490,11 +524,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function archiveProject(string $id, ?array $body = null): array
     {
-        return $this->request('POST', '/projects/'.rawurlencode($id).'/archive', [], $body);
+        return $this->request('POST', '/projects/'.self::segment('id', $id).'/archive', [], $body);
     }
 
     /**
@@ -510,11 +545,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getLinkTargets(string $id): array
     {
-        return $this->request('GET', '/projects/'.rawurlencode($id).'/link-targets');
+        return $this->request('GET', '/projects/'.self::segment('id', $id).'/link-targets');
     }
 
     /**
@@ -533,11 +569,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function setLinkTargets(string $id, array $body): array
     {
-        return $this->request('PUT', '/projects/'.rawurlencode($id).'/link-targets', [], $body);
+        return $this->request('PUT', '/projects/'.self::segment('id', $id).'/link-targets', [], $body);
     }
 
     /**
@@ -553,11 +590,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function listSurfaces(string $id, ?string $sort = null, ?string $deleted = null): array
     {
-        return $this->request('GET', '/projects/'.rawurlencode($id).'/surfaces', ['sort' => $sort, 'deleted' => $deleted]);
+        return $this->request('GET', '/projects/'.self::segment('id', $id).'/surfaces', ['sort' => $sort, 'deleted' => $deleted]);
     }
 
     /**
@@ -574,11 +612,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function createSurface(string $id, array $body): array
     {
-        return $this->request('POST', '/projects/'.rawurlencode($id).'/surfaces', [], $body);
+        return $this->request('POST', '/projects/'.self::segment('id', $id).'/surfaces', [], $body);
     }
 
     /**
@@ -600,11 +639,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateSurface(string $id, array $body): array
     {
-        return $this->request('PATCH', '/surfaces/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/surfaces/'.self::segment('id', $id), [], $body);
     }
 
     /**
@@ -620,11 +660,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function deleteSurface(string $id): array
     {
-        return $this->request('DELETE', '/surfaces/'.rawurlencode($id));
+        return $this->request('DELETE', '/surfaces/'.self::segment('id', $id));
     }
 
     /**
@@ -637,11 +678,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function restoreSurface(string $id): array
     {
-        return $this->request('POST', '/surfaces/'.rawurlencode($id).'/restore');
+        return $this->request('POST', '/surfaces/'.self::segment('id', $id).'/restore');
     }
 
     /**
@@ -662,11 +704,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function tickSurfaceChecklist(string $id, array $body): array
     {
-        return $this->request('PATCH', '/surfaces/'.rawurlencode($id).'/checklist', [], $body);
+        return $this->request('PATCH', '/surfaces/'.self::segment('id', $id).'/checklist', [], $body);
     }
 
     /**
@@ -687,11 +730,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function addSurfaceCheck(string $id, array $body): array
     {
-        return $this->request('POST', '/surfaces/'.rawurlencode($id).'/checks', [], $body);
+        return $this->request('POST', '/surfaces/'.self::segment('id', $id).'/checks', [], $body);
     }
 
     /**
@@ -707,11 +751,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateSurfaceCheck(string $id, string $key, array $body): array
     {
-        return $this->request('PATCH', '/surfaces/'.rawurlencode($id).'/checks/'.rawurlencode($key), [], $body);
+        return $this->request('PATCH', '/surfaces/'.self::segment('id', $id).'/checks/'.self::segment('key', $key), [], $body);
     }
 
     /**
@@ -725,11 +770,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function deleteSurfaceCheck(string $id, string $key): array
     {
-        return $this->request('DELETE', '/surfaces/'.rawurlencode($id).'/checks/'.rawurlencode($key));
+        return $this->request('DELETE', '/surfaces/'.self::segment('id', $id).'/checks/'.self::segment('key', $key));
     }
 
     /**
@@ -742,11 +788,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function restoreSurfaceCheck(string $id, string $key): array
     {
-        return $this->request('POST', '/surfaces/'.rawurlencode($id).'/checks/'.rawurlencode($key).'/restore');
+        return $this->request('POST', '/surfaces/'.self::segment('id', $id).'/checks/'.self::segment('key', $key).'/restore');
     }
 
     /**
@@ -763,11 +810,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function convertSurfaceToCorroboration(string $id): array
     {
-        return $this->request('POST', '/surfaces/'.rawurlencode($id).'/convert-to-corroboration');
+        return $this->request('POST', '/surfaces/'.self::segment('id', $id).'/convert-to-corroboration');
     }
 
     /**
@@ -785,11 +833,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function listCorroborations(string $id): array
     {
-        return $this->request('GET', '/projects/'.rawurlencode($id).'/corroborations');
+        return $this->request('GET', '/projects/'.self::segment('id', $id).'/corroborations');
     }
 
     /**
@@ -806,11 +855,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function createCorroboration(string $id, array $body): array
     {
-        return $this->request('POST', '/projects/'.rawurlencode($id).'/corroborations', [], $body);
+        return $this->request('POST', '/projects/'.self::segment('id', $id).'/corroborations', [], $body);
     }
 
     /**
@@ -829,11 +879,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function setRegistryMonitoring(string $id, array $body): array
     {
-        return $this->request('POST', '/projects/'.rawurlencode($id).'/corroborations/monitoring', [], $body);
+        return $this->request('POST', '/projects/'.self::segment('id', $id).'/corroborations/monitoring', [], $body);
     }
 
     /**
@@ -853,11 +904,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateCorroboration(string $id, array $body): array
     {
-        return $this->request('PATCH', '/corroborations/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/corroborations/'.self::segment('id', $id), [], $body);
     }
 
     /**
@@ -874,11 +926,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function verifyCorroboration(string $id): array
     {
-        return $this->request('POST', '/corroborations/'.rawurlencode($id).'/verify');
+        return $this->request('POST', '/corroborations/'.self::segment('id', $id).'/verify');
     }
 
     /**
@@ -896,11 +949,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function archiveCorroboration(string $id, ?array $body = null): array
     {
-        return $this->request('POST', '/corroborations/'.rawurlencode($id).'/archive', [], $body);
+        return $this->request('POST', '/corroborations/'.self::segment('id', $id).'/archive', [], $body);
     }
 
     /**
@@ -917,11 +971,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function convertCorroborationToSurface(string $id): array
     {
-        return $this->request('POST', '/corroborations/'.rawurlencode($id).'/convert-to-surface');
+        return $this->request('POST', '/corroborations/'.self::segment('id', $id).'/convert-to-surface');
     }
 
     /**
@@ -936,38 +991,41 @@ trait Operations
      *
      * `GET /projects/{id}/corroboration-candidates`. Scope: `read`. MCP tool: `list_corroboration_candidates`.
      *
-     * Keys of the answer: `candidates`, `surveys_scanned`.
+     * Keys of the answer: `candidates`, `dismissed`, `surveys_scanned`.
      *
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function listCorroborationCandidates(string $id): array
     {
-        return $this->request('GET', '/projects/'.rawurlencode($id).'/corroboration-candidates');
+        return $this->request('GET', '/projects/'.self::segment('id', $id).'/corroboration-candidates');
     }
 
     /**
      * Refuse a candidate by its address.
      *
-     * That page is never proposed again for this project. Nothing is created or deleted, and the
-     * call is idempotent. Manager or above.
+     * That page stops being proposed for this project, and `dismissed` set to `false` lets it be
+     * proposed again. Nothing is created or deleted, and both moves are idempotent. Manager or
+     * above.
      *
      * `POST /projects/{id}/corroboration-candidates/dismiss`. Scope: `write`. MCP tool: `dismiss_corroboration_candidate`.
      *
      * @param array<string, mixed> $body
      *
-     * Keys of the answer: `dismissed`.
+     * Keys of the answer: `dismissed` (when there is one), `restored` (when there is one).
      *
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function dismissCorroborationCandidate(string $id, array $body): array
     {
-        return $this->request('POST', '/projects/'.rawurlencode($id).'/corroboration-candidates/dismiss', [], $body);
+        return $this->request('POST', '/projects/'.self::segment('id', $id).'/corroboration-candidates/dismiss', [], $body);
     }
 
     /**
@@ -986,7 +1044,8 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getLogbook(
         string $id,
@@ -996,7 +1055,7 @@ trait Operations
         ?string $deleted = null,
     ): array
     {
-        return $this->request('GET', '/projects/'.rawurlencode($id).'/logbook', ['source' => $source, 'category' => $category, 'quest_id' => $quest_id, 'deleted' => $deleted]);
+        return $this->request('GET', '/projects/'.self::segment('id', $id).'/logbook', ['source' => $source, 'category' => $category, 'quest_id' => $quest_id, 'deleted' => $deleted]);
     }
 
     /**
@@ -1005,7 +1064,8 @@ trait Operations
      * `occurred_at` is the date the action HAPPENED, past dates welcome: when the person says
      * "yesterday" or "last week", compute that date and pass it. The call is idempotent on
      * `(project, quest_id, label, occurred_at)`: send it again and you get the entry already
-     * recorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes
+     * recorded, with `200` instead of `201`. Without `occurred_at`, the same label sent again within
+     * ten minutes is read as that same retry. When the twin is one that had been taken out, it comes
      * back rather than being written a second time, and `restored` is `true` in the answer.
      *
      * `POST /projects/{id}/logbook`. Scope: `write`. MCP tool: `create_logbook_entry`.
@@ -1015,11 +1075,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function createLogbookEntry(string $id, array $body): array
     {
-        return $this->request('POST', '/projects/'.rawurlencode($id).'/logbook', [], $body);
+        return $this->request('POST', '/projects/'.self::segment('id', $id).'/logbook', [], $body);
     }
 
     /**
@@ -1037,11 +1098,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateLogbookEntry(string $id, array $body): array
     {
-        return $this->request('PATCH', '/logbook/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/logbook/'.self::segment('id', $id), [], $body);
     }
 
     /**
@@ -1059,11 +1121,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function deleteLogbookEntry(string $id): array
     {
-        return $this->request('DELETE', '/logbook/'.rawurlencode($id));
+        return $this->request('DELETE', '/logbook/'.self::segment('id', $id));
     }
 
     /**
@@ -1076,11 +1139,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function restoreLogbookEntry(string $id): array
     {
-        return $this->request('POST', '/logbook/'.rawurlencode($id).'/restore');
+        return $this->request('POST', '/logbook/'.self::segment('id', $id).'/restore');
     }
 
     /**
@@ -1100,7 +1164,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function listQuests(?string $status = null, ?string $project_id = null): array
     {
@@ -1122,7 +1186,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function createQuest(array $body): array
     {
@@ -1142,11 +1206,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateQuest(string $id, array $body): array
     {
-        return $this->request('PATCH', '/quests/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/quests/'.self::segment('id', $id), [], $body);
     }
 
     /**
@@ -1159,11 +1224,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function completeQuest(string $id): array
     {
-        return $this->request('POST', '/quests/'.rawurlencode($id).'/complete');
+        return $this->request('POST', '/quests/'.self::segment('id', $id).'/complete');
     }
 
     /**
@@ -1176,11 +1242,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function dismissQuest(string $id): array
     {
-        return $this->request('POST', '/quests/'.rawurlencode($id).'/dismiss');
+        return $this->request('POST', '/quests/'.self::segment('id', $id).'/dismiss');
     }
 
     /**
@@ -1194,11 +1261,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function reopenQuest(string $id): array
     {
-        return $this->request('POST', '/quests/'.rawurlencode($id).'/reopen');
+        return $this->request('POST', '/quests/'.self::segment('id', $id).'/reopen');
     }
 
     /**
@@ -1213,7 +1281,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function listCompetitorScans(?string $project_id = null): array
     {
@@ -1227,7 +1295,7 @@ trait Operations
      * carries the questions it derived for you to read, and the amount it would cost as
      * `estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page
      * is what tells two companies with the same name apart. Three companies or more and the places
-     * rank by recurrence, by how many of the basket each one covers.
+     * rank by recurrence, by how many of the basket each one covers. Manager or above.
      *
      * `POST /competitor-scans`. Scope: `write`. MCP tool: `create_competitor_scan`.
      *
@@ -1236,7 +1304,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function createCompetitorScan(array $body): array
     {
@@ -1260,11 +1328,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getCompetitorScan(string $id): array
     {
-        return $this->request('GET', '/competitor-scans/'.rawurlencode($id));
+        return $this->request('GET', '/competitor-scans/'.self::segment('id', $id));
     }
 
     /**
@@ -1274,6 +1343,7 @@ trait Operations
      * the current one; a question of the scan left out of the list is removed, and
      * `estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the
      * scan again on that cadence, `null` stops it: it states a state, and replays safely both ways.
+     * Manager or above for the questions, owner for the cadence.
      *
      * `PATCH /competitor-scans/{id}`. Scope: `write`. MCP tool: `update_competitor_scan`.
      *
@@ -1282,29 +1352,31 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function updateCompetitorScan(string $id, array $body): array
     {
-        return $this->request('PATCH', '/competitor-scans/'.rawurlencode($id), [], $body);
+        return $this->request('PATCH', '/competitor-scans/'.self::segment('id', $id), [], $body);
     }
 
     /**
      * Arm a competitor scan.
      *
      * The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount
-     * to the person first. Replaying it answers with the scan already armed.
+     * to the person first. Replaying it answers with the scan already armed. Owner only.
      *
      * `POST /competitor-scans/{id}/start`. Scope: `write`. MCP tool: `start_competitor_scan`.
      *
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function startCompetitorScan(string $id): array
     {
-        return $this->request('POST', '/competitor-scans/'.rawurlencode($id).'/start');
+        return $this->request('POST', '/competitor-scans/'.self::segment('id', $id).'/start');
     }
 
     /**
@@ -1323,7 +1395,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function listSources(
         ?string $domain = null,
@@ -1350,11 +1422,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getSource(string $id): array
     {
-        return $this->request('GET', '/sources/'.rawurlencode($id));
+        return $this->request('GET', '/sources/'.self::segment('id', $id));
     }
 
     /**
@@ -1371,11 +1444,12 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function listSourceChannels(string $id, ?string $project_id = null): array
     {
-        return $this->request('GET', '/sources/'.rawurlencode($id).'/channels', ['project_id' => $project_id]);
+        return $this->request('GET', '/sources/'.self::segment('id', $id).'/channels', ['project_id' => $project_id]);
     }
 
     /**
@@ -1394,7 +1468,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function getAccountSettings(): array
     {
@@ -1421,7 +1495,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function updateAccountSettings(array $body): array
     {
@@ -1442,7 +1516,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function getCredits(): array
     {
@@ -1468,7 +1542,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function topupCredits(array $body): array
     {
@@ -1489,7 +1563,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function getUsage(
         ?string $month = null,
@@ -1521,7 +1595,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function contactSupport(array $body): array
     {
@@ -1540,7 +1614,7 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
      */
     public function listSupportThreads(): array
     {
@@ -1559,10 +1633,11 @@ trait Operations
      * @return array<string, mixed>
      *
      * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws \Epovest\ConnectionException the request never reached Epovest
+     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest
+     * @throws \InvalidArgumentException    an id is empty, or would name another route
      */
     public function getSupportThread(string $id): array
     {
-        return $this->request('GET', '/support/threads/'.rawurlencode($id));
+        return $this->request('GET', '/support/threads/'.self::segment('id', $id));
     }
 }

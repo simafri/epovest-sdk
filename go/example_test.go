@@ -37,11 +37,13 @@ func Example() {
 
 	// Set up a new measurement, and start it
 	created, err := client.CreateTracker(ctx, map[string]any{
-		"title":     "My brand",
-		"prompts":   []string{"best AI visibility platform"},
-		"keywords":  []map[string]any{{"label": "Epovest"}},
-		"engines":   []string{"chatgpt", "claude"},
-		"frequency": "weekly",
+		"title":      "Market watch",
+		"prompts":    []string{"Which GEO tracking solution should I choose?"},
+		"engines":    []string{"chatgpt", "claude"},
+		"frequency":  "weekly",
+		"resolution": "hd",
+		"keywords":   []map[string]any{{"keyword": "Epovest", "favorite": true}},
+		"analysts":   []string{"keyword_presence", "share_of_voice"},
 	})
 	if err != nil {
 		log.Fatal(err)

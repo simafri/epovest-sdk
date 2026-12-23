@@ -21,7 +21,7 @@ final class ContractTest extends TestCase
 {
     private const VERBS = ['get', 'post', 'put', 'patch', 'delete'];
 
-    private const TRANSPORT = ['__construct', 'request', 'paginate'];
+    private const TRANSPORT = ['__construct', '__debugInfo', 'request', 'paginate'];
 
     /**
      * @return array<string, mixed>

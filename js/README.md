@@ -13,7 +13,7 @@ The whole REST API v1 is here, one method per route, generated from the OpenAPI 
 API serves at [epovest.com/docs/openapi.json](https://epovest.com/docs/openapi.json).
 
 - Fully typed: request bodies, query parameters and responses, from the description itself.
-- Zero runtime dependencies, on the platform `fetch`. Node 18 and above, Bun, Deno, workers, browsers.
+- Zero runtime dependencies, on the platform `fetch`. Node 18 and above, Bun, Deno, Cloudflare Workers.
 - ESM and CommonJS.
 - The same 70 routes on the command line, for a shell, a cron or a CI job.
 
@@ -69,10 +69,12 @@ Scopes are chosen at creation: `read`, which every key has, and `write`, for cre
 things. Each method of this SDK names the scope it takes in its documentation, so your editor tells
 you before the call does.
 
+The key opens your account: keep it on your server, in an environment variable or a secret store.
+
 ```ts
 const epovest = new Epovest({
   apiKey: process.env.EPOVEST_API_KEY!,
-  timeoutMs: 30_000, // 0 waits as long as it takes
+  timeoutMs: 30_000, // the whole answer included; 0 waits as long as it takes
   maxRetries: 2,
   headers: { 'User-Agent': 'acme-dashboard/2.1' },
 });
@@ -161,13 +163,15 @@ try {
 }
 ```
 
-A request that never reached Epovest throws an `EpovestConnectionError`, whose `cause` carries what
-the platform reported.
+A request that got no whole answer from Epovest throws an `EpovestConnectionError`, whose `cause`
+carries what the platform reported. An answer that is not the JSON the API speaks, the sign-in page
+of a proxy for instance, throws an `EpovestError` whose `code` is `invalid_response`.
 
 **Retries.** A `429 rate_limited` is sent again whatever the verb, after the wait the `Retry-After`
 header names: the budget refuses the call before it runs. A network failure or a `5xx` is sent again
 on reads alone, so a write that may have landed is yours to replay, when you decide it should be.
-`maxRetries` sets how many times, and `0` turns it off.
+When the header asks for more than 60 seconds, the refusal is thrown at once, and `retryAfter` says how
+long to wait. `maxRetries` sets how many times, and `0` turns it off.
 
 ## On the command line
 
@@ -208,12 +212,15 @@ description the API serves, so they say what the API says:
 $ epovest help get-responses
 get-responses: Read the raw answers of one engine
 
-  epovest get-responses <id> [flags]
+  epovest get-responses <id> --engine <value> [flags]
 
 Flags:
-  --engine <value>    One of: chatgpt, claude, gemini, perplexity, mistral, grok.
-  --tone <value>      The answers where the sentiment analyst judged a keyword mention with
-                      that tone. One of: positive, neutral, negative.
+  --engine <value>    Required. One of: chatgpt, claude, gemini, perplexity,
+                      mistral, grok.
+  --tone <value>      The answers where the sentiment analyst judged a
+                      keyword mention with that tone, so a week's negative
+                      answers come back in one call. One of: positive,
+                      neutral, negative.
   ...
 
 GET /trackers/{id}/responses. Scope: read. MCP tool: get_responses.
@@ -242,12 +249,13 @@ standard error as the envelope itself, so the slug stays readable in a log:
 | `0` | The API answered, and the answer is on the standard output. |
 | `1` | The call did not succeed. A refusal of the API puts its envelope on the standard error. |
 | `2` | The command line was wrong, or no API key was given. |
-| `3` | The request never reached Epovest. |
+| `3` | The request got no whole answer from Epovest. A write may have landed: read before you send it again. |
 
 ```bash
-scores=$(epovest get-results "$TRACKER" --analyst keyword_presence --compact)
+code=0
+scores=$(epovest get-results "$TRACKER" --analyst keyword_presence --compact) || code=$?
 
-case $? in
+case $code in
   0) echo "$scores" | jq '.scores | length' ;;
   2) echo 'Check the command line.' >&2 ; exit 1 ;;
   *) echo 'Epovest did not answer the scores.' >&2 ; exit 1 ;;
@@ -282,15 +290,15 @@ jobs:
         run: |
           rate=$(npx --yes epovest get-results "$TRACKER" --analyst keyword_presence --compact \
             | jq '[.scores[] | select(.favorite and .citation_rate != null)]
-                  | sort_by(.period_start) | last | .citation_rate')
+                  | sort_by(.period_start) | last | .citation_rate // empty')
 
-          echo "Citation rate: $rate" >> "$GITHUB_STEP_SUMMARY"
-          awk -v rate="$rate" 'BEGIN { exit (rate >= 0.4 ? 0 : 1) }'
+          echo "Citation rate: ${rate:-not measured yet}" >> "$GITHUB_STEP_SUMMARY"
+          awk -v rate="${rate:-0}" 'BEGIN { exit (rate >= 0.4 ? 0 : 1) }'
 ```
 
 Two more shapes that fit a workflow: `epovest survey-now "$TRACKER"` measures on the day a release
-goes out, and `epovest create-logbook-entry --body @release.json` records what changed, so the curve
-carries the reason next to the date.
+goes out, and `epovest create-logbook-entry "$PROJECT" --body @release.json` records what changed,
+so the curve carries the reason next to the date.
 
 ## Also available as MCP
 

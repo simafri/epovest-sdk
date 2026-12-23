@@ -8,7 +8,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -155,6 +155,21 @@ test('a body is taken from the line, from a file, or from the input', async () =
   assert.deepEqual(new Set(calls.map((call) => call.method)), new Set(['POST']));
 });
 
+test('a body written by Windows PowerShell reads like any other', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'epovest-cli-'));
+  const { calls, baseUrl } = await api({ status: 201, body: { tracker: { id: 'a' } } });
+  const text = '\uFEFF{"title":"Été"}';
+
+  for (const encoding of ['utf8', 'utf16le']) {
+    const file = join(directory, `${encoding}.json`);
+    await writeFile(file, text, encoding);
+    const { code, stderr } = await run(['create-tracker', '--body', `@${file}`], { env: { EPOVEST_BASE_URL: baseUrl } });
+    assert.equal(code, 0, stderr);
+  }
+
+  assert.deepEqual(calls.map((call) => JSON.parse(call.body).title), ['Été', 'Été']);
+});
+
 test('a refusal of the API answers 1, with its envelope on the error output and nothing on the output', async () => {
   const { baseUrl } = await api({
     status: 402,
@@ -172,6 +187,35 @@ test('a refusal of the API answers 1, with its envelope on the error output and 
   assert.equal(envelope.top_up_url, 'https://epovest.com/x');
 });
 
+test('an answer without an envelope still says what happened', async () => {
+  const { baseUrl } = await api({ status: 404, body: 'gateway' });
+
+  const { code, stderr } = await run(['list-trackers'], { env: { EPOVEST_BASE_URL: baseUrl } });
+
+  assert.equal(code, 1);
+  assert.deepEqual(JSON.parse(stderr), {
+    status: 404,
+    error: 'http_error',
+    message: 'GET /trackers answered 404.',
+  });
+});
+
+test('a reader that stops early ends the command without an error', async () => {
+  const trackers = Array.from({ length: 40_000 }, (_, id) => ({ id, title: 'x'.repeat(40) }));
+  const { baseUrl } = await api({ body: { trackers } });
+
+  const child = spawn(process.execPath, [CLI, 'list-trackers'], {
+    env: { ...process.env, EPOVEST_API_KEY: 'epo_test', EPOVEST_BASE_URL: baseUrl },
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => (stderr += chunk));
+  child.stdout.once('data', () => child.stdout.destroy());
+  const code = await new Promise((resolve) => child.on('close', resolve));
+
+  assert.equal(stderr, '');
+  assert.equal(code, 0);
+});
+
 test('a request that never reaches Epovest answers 3', async () => {
   const { code, stdout, stderr } = await run(['list-trackers', '--retries', '0'], {
     env: { EPOVEST_BASE_URL: 'http://127.0.0.1:1/v1' },
@@ -179,7 +223,7 @@ test('a request that never reaches Epovest answers 3', async () => {
 
   assert.equal(code, 3);
   assert.equal(stdout, '');
-  assert.match(stderr, /did not reach Epovest/);
+  assert.match(stderr, /got no whole answer from Epovest/);
 });
 
 test('a command line that cannot be run answers 2, and says what to type', async () => {
@@ -193,6 +237,10 @@ test('a command line that cannot be run answers 2, and says what to type', async
     { args: ['create-tracker', '--body', '@no-such-file.json'], expected: /Could not read the body/ },
     { args: ['list-trackers', '--timeout', 'soon'], expected: /--timeout takes a number/ },
     { args: ['list-trackers', '--project'], expected: /--project takes a value/ },
+    { args: ['list-trackers', '--body', '{}'], expected: /list-trackers takes no body/ },
+    { args: ['get-responses', 'a'], expected: /takes --engine, one of chatgpt, claude/ },
+    { args: ['get-tracker', ''], expected: /`id` takes an id, and got ""/ },
+    { args: ['get-results', '..'], expected: /`id` takes an id, and got "\.\."/ },
   ];
 
   for (const { args, expected } of cases) {
@@ -298,8 +346,8 @@ test('the help of a command says what it takes, what its flags accept, and which
   const { code, stdout } = await run(['get-responses', '--help'], { env: { EPOVEST_API_KEY: '' } });
 
   assert.equal(code, 0);
-  assert.match(stdout, /epovest get-responses <id> \[flags\]/);
-  assert.match(stdout, /One of: chatgpt, claude, gemini, perplexity, mistral,\s+grok\./);
+  assert.match(stdout, /epovest get-responses <id> --engine <value> \[flags\]/);
+  assert.match(stdout, /Required\. One of: chatgpt, claude, gemini, perplexity,\s+mistral, grok\./);
   assert.match(stdout, /GET \/trackers\/\{id\}\/responses\. Scope: read\. MCP tool: get_responses\./);
   assert.equal((await run(['help', 'get-responses'], { env: { EPOVEST_API_KEY: '' } })).stdout, stdout);
 });
@@ -314,4 +362,14 @@ test('--version answers the version that is published', async () => {
 test('the manifest points the command at the file the build writes', () => {
   assert.deepEqual(manifest.bin, { epovest: './dist/cli.js' });
   assert.ok(manifest.files.includes('dist'), 'the built command ships with the package');
+});
+
+test('each module system reads the types of its own build', async () => {
+  const { import: esm, require: cjs } = manifest.exports['.'];
+
+  assert.deepEqual(esm, { types: './dist/index.d.ts', default: './dist/index.js' });
+  assert.deepEqual(cjs, { types: './dist/index.d.cts', default: './dist/index.cjs' });
+  for (const target of [...Object.values(esm), ...Object.values(cjs)]) {
+    await readFile(new URL(`../${target}`, import.meta.url));
+  }
 });

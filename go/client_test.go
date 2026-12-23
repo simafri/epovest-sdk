@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -327,5 +329,192 @@ func TestAnEmptyAnswerIsNotAnError(t *testing.T) {
 
 	if _, err := epovest.ListTrackers(context.Background(), ListTrackersParams{}); err != nil {
 		t.Fatalf("un 204 devrait passer: %v", err)
+	}
+}
+
+func TestANamedValueTravelsAsItsTextAndNeverAsItsAddress(t *testing.T) {
+	raw := ""
+	epovest := client(t, func(w http.ResponseWriter, r *http.Request) {
+		raw = r.URL.RawQuery
+		w.Write([]byte(`{}`))
+	})
+
+	// Un moteur est un *Engine et non un *string : un aiguillage sur le type exact l'envoyait en
+	// `<nil>` quand il etait absent, et en adresse memoire quand il etait pose.
+	if _, err := epovest.GetResults(context.Background(), "t1", GetResultsParams{}); err != nil {
+		t.Fatalf("appel refuse: %v", err)
+	}
+	if raw != "" {
+		t.Errorf("un moteur laisse a nil est parti quand meme: %q", raw)
+	}
+
+	engine, tone := EngineClaude, MentionSentimentNegative
+	if _, err := epovest.GetResponses(context.Background(), "t1", GetResponsesParams{Engine: engine, Tone: &tone}); err != nil {
+		t.Fatalf("appel refuse: %v", err)
+	}
+	if raw != "engine=claude&tone=negative" {
+		t.Errorf("la requete vaut %q", raw)
+	}
+}
+
+// Chaque methode de lecture, appelee sans rien poser, n'envoie AUCUN parametre : le balayage couvre
+// les types d'aujourd'hui et ceux qu'une prochaine description nommera.
+func TestNoMethodSendsWhatWasNotSet(t *testing.T) {
+	raw := ""
+	epovest := client(t, func(w http.ResponseWriter, r *http.Request) {
+		raw = r.URL.RawQuery
+		w.Write([]byte(`{}`))
+	})
+
+	seen := 0
+	built := reflect.ValueOf(epovest)
+	for i := range built.NumMethod() {
+		name, method := built.Type().Method(i).Name, built.Method(i)
+		if transport[name] {
+			continue
+		}
+
+		arguments := []reflect.Value{reflect.ValueOf(context.Background())}
+		for position := 1; position < method.Type().NumIn(); position++ {
+			kind := method.Type().In(position)
+			if kind.Kind() == reflect.String {
+				arguments = append(arguments, reflect.ValueOf("x"))
+				continue
+			}
+			arguments = append(arguments, reflect.Zero(kind))
+		}
+
+		// La seule exception : un parametre que la route EXIGE part toujours, et l'API dit qu'il manque.
+		expected := map[string]string{"GetResponses": "engine="}[name]
+
+		raw = ""
+		answer := method.Call(arguments)
+		if err := answer[1].Interface(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if raw != expected {
+			t.Errorf("%s envoie %q sans que rien ne soit pose", name, raw)
+		}
+		seen++
+	}
+
+	if seen != len(operationIDs(t)) {
+		t.Errorf("%d methodes balayees, %d operations decrites", seen, len(operationIDs(t)))
+	}
+}
+
+func TestAnIdThatWouldChangeTheRouteIsRefused(t *testing.T) {
+	calls := 0
+	epovest := client(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Write([]byte(`{}`))
+	})
+
+	for _, id := range []string{"", "  ", ".", ".."} {
+		if _, err := epovest.GetTracker(context.Background(), id); err == nil {
+			t.Errorf("l'identifiant %q devrait etre refuse", id)
+		}
+	}
+	if calls != 0 {
+		t.Errorf("%d appels sont partis", calls)
+	}
+}
+
+func TestASuccessfulAnswerThatIsNotJSONIsAnError(t *testing.T) {
+	epovest := client(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html>Sign in to the Wi-Fi</html>`))
+	})
+
+	_, err := epovest.ListTrackers(context.Background(), ListTrackersParams{})
+
+	var refusal *APIError
+	if !errors.As(err, &refusal) || refusal.Code != "invalid_response" || refusal.Status != 200 {
+		t.Fatalf("l'erreur rendue est %v", err)
+	}
+}
+
+func TestTheClientOfTheCallerIsNeverChanged(t *testing.T) {
+	own := &http.Client{Timeout: time.Minute}
+
+	for _, opts := range [][]Option{
+		{WithHTTPClient(own), WithTimeout(time.Second)},
+		{WithTimeout(time.Second), WithHTTPClient(own)},
+	} {
+		built, err := New("epo_test", opts...)
+		if err != nil {
+			t.Fatalf("le client ne se construit pas: %v", err)
+		}
+		if built.http.Timeout != time.Minute {
+			t.Errorf("le delai du client du programme est perdu: %v", built.http.Timeout)
+		}
+		if own.Timeout != time.Minute || own.CheckRedirect != nil {
+			t.Errorf("le client du programme a change: %+v", own)
+		}
+	}
+
+	built, err := New("epo_test", WithTimeout(time.Second))
+	if err != nil {
+		t.Fatalf("le client ne se construit pas: %v", err)
+	}
+	if built.http.Timeout != time.Second {
+		t.Errorf("le delai vaut %v", built.http.Timeout)
+	}
+}
+
+func TestAWaitOfHoursIsHandedBackAtOnce(t *testing.T) {
+	calls := 0
+	epovest := client(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "43200")
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte(`{"error":"rate_limited","message":"Too many support messages."}`))
+	})
+
+	_, err := epovest.ContactSupport(context.Background(), map[string]any{"message": "Hello"})
+
+	var refusal *APIError
+	if !errors.As(err, &refusal) || refusal.RetryAfter != 12*time.Hour {
+		t.Fatalf("l'erreur rendue est %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("%d appels, 1 attendu", calls)
+	}
+}
+
+func TestARedirectIsAnErrorNeverTheAnswerOfAnotherRoute(t *testing.T) {
+	seen := []string{}
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		if r.URL.Path == "/trackers" {
+			http.Redirect(w, r, "/new/trackers", http.StatusMovedPermanently)
+			return
+		}
+		w.Write([]byte(`{"trackers":[]}`))
+	}
+
+	for _, opts := range [][]Option{nil, {WithHTTPClient(&http.Client{})}} {
+		seen = nil
+		_, err := client(t, handler, opts...).CreateTracker(context.Background(), map[string]any{"title": "x"})
+
+		var refusal *APIError
+		if !errors.As(err, &refusal) || refusal.Status != 301 || !strings.Contains(refusal.Message, "/new/trackers") {
+			t.Fatalf("l'erreur rendue est %v", err)
+		}
+		if strings.Join(seen, ",") != "POST /trackers" {
+			t.Errorf("appels recus: %v", seen)
+		}
+	}
+}
+
+func TestPrintingTheClientNeverPrintsTheKey(t *testing.T) {
+	built, err := New("epo_secret")
+	if err != nil {
+		t.Fatalf("le client ne se construit pas: %v", err)
+	}
+
+	for _, verb := range []string{"%v", "%+v", "%#v"} {
+		if printed := fmt.Sprintf(verb, built); strings.Contains(printed, "epo_secret") {
+			t.Errorf("%s montre la clef: %s", verb, printed)
+		}
 	}
 }

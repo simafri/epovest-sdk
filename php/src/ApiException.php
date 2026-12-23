@@ -20,7 +20,8 @@ final class ApiException extends \RuntimeException
 {
     /**
      * @param int                  $status     the HTTP status of the answer
-     * @param string               $errorCode  the slug of the refusal, `http_error` when the answer carried no envelope
+     * @param string               $errorCode  the slug of the refusal, `http_error` when the answer carried no envelope,
+     *                                         `invalid_response` when a successful answer was not JSON
      * @param array<string, mixed> $body       the decoded answer, envelope and everything it carries next to it
      * @param int|null             $retryAfter the seconds the API asked to wait, when it did
      */

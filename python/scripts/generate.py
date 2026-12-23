@@ -287,9 +287,8 @@ def clients(operations: list[dict[str, Any]], schemas: set[str]) -> str:
         "",
         "from collections.abc import Mapping",
         "from typing import Any, Literal",
-        "from urllib.parse import quote",
         "",
-        "from ._client import AsyncEpovestClient, EpovestClient",
+        "from ._client import AsyncEpovestClient, EpovestClient, segment",
         "from ._models import (",
         *[f"    {name}," for name in sorted(used)],
         ")",
@@ -411,9 +410,13 @@ def method(operation: dict[str, Any], *, is_async: bool) -> list[str]:
     url = (
         repr(operation["path"])
         if not operation["params"]
-        # `safe=""` : un parametre de chemin qui porte un `/` reste DANS son segment.
+        # `segment` echappe le `/` : un parametre de chemin qui en porte un reste DANS son segment.
         else 'f"'
-        + re.sub(r"\{(\w+)\}", lambda m: "{quote(" + m.group(1) + ", safe='')}", operation["path"])
+        + re.sub(
+            r"\{(\w+)\}",
+            lambda m: "{segment('" + m.group(1) + "', " + m.group(1) + ")}",
+            operation["path"],
+        )
         + '"'
     )
 

@@ -1,4 +1,4 @@
-// FICHIER GENERE, ne pas editer : `go run ./scripts/generate` le reecrit depuis
+// FICHIER GENERE, ne pas editer : `go run .` dans scripts/generate le reecrit depuis
 // docs/openapi.yaml, la description de l'API que ce SDK parle.
 
 package epovest
@@ -23,8 +23,8 @@ type CreateCompetitorScanResponse CompetitorScanEnvelope
 
 // GetCompetitorScanResponse: what GetCompetitorScan answers.
 type GetCompetitorScanResponse struct {
-	CompetitorScan CompetitorScan `json:"competitor_scan"`
-	Report         any            `json:"report"`
+	CompetitorScan CompetitorScan        `json:"competitor_scan"`
+	Report         *CompetitorScanReport `json:"report"`
 }
 
 // UpdateCompetitorScanResponse: what UpdateCompetitorScan answers.
@@ -40,7 +40,7 @@ type UpdateCorroborationResponse CorroborationEnvelope
 type ArchiveCorroborationResponse CorroborationEnvelope
 
 // ConvertCorroborationToSurfaceResponse: what ConvertCorroborationToSurface answers.
-type ConvertCorroborationToSurfaceResponse map[string]any
+type ConvertCorroborationToSurfaceResponse SurfaceEnvelope
 
 // VerifyCorroborationResponse: what VerifyCorroboration answers.
 type VerifyCorroborationResponse CorroborationEnvelope
@@ -101,13 +101,16 @@ type UpdateProjectCanonResponse struct {
 
 // ListCorroborationCandidatesResponse: what ListCorroborationCandidates answers.
 type ListCorroborationCandidatesResponse struct {
-	Candidates     []CorroborationCandidate `json:"candidates"`
-	SurveysScanned int                      `json:"surveys_scanned"`
+	Candidates []CorroborationCandidate `json:"candidates"`
+	// Dismissed: The addresses refused so far, in lowercase and without a trailing slash.
+	Dismissed      []string `json:"dismissed"`
+	SurveysScanned int      `json:"surveys_scanned"`
 }
 
 // DismissCorroborationCandidateResponse: what DismissCorroborationCandidate answers.
 type DismissCorroborationCandidateResponse struct {
-	Dismissed string `json:"dismissed"`
+	Dismissed *string `json:"dismissed,omitempty"`
+	Restored  *string `json:"restored,omitempty"`
 }
 
 // ListCorroborationsResponse: what ListCorroborations answers.
@@ -137,7 +140,7 @@ type GetLogbookResponse struct {
 }
 
 // CreateLogbookEntryResponse: what CreateLogbookEntry answers.
-type CreateLogbookEntryResponse map[string]any
+type CreateLogbookEntryResponse LogbookEntryEnvelope
 
 // ListSurfacesResponse: what ListSurfaces answers.
 type ListSurfacesResponse struct {
@@ -154,7 +157,7 @@ type ListQuestsResponse struct {
 }
 
 // CreateQuestResponse: what CreateQuest answers.
-type CreateQuestResponse map[string]any
+type CreateQuestResponse QuestEnvelope
 
 // UpdateQuestResponse: what UpdateQuest answers.
 type UpdateQuestResponse QuestEnvelope
@@ -211,7 +214,7 @@ type DeleteSurfaceResponse SurfaceEnvelope
 type TickSurfaceChecklistResponse SurfaceEnvelope
 
 // AddSurfaceCheckResponse: what AddSurfaceCheck answers.
-type AddSurfaceCheckResponse map[string]any
+type AddSurfaceCheckResponse SurfaceCheckEnvelope
 
 // UpdateSurfaceCheckResponse: what UpdateSurfaceCheck answers.
 type UpdateSurfaceCheckResponse SurfaceEnvelope
@@ -223,7 +226,7 @@ type DeleteSurfaceCheckResponse SurfaceEnvelope
 type RestoreSurfaceCheckResponse SurfaceEnvelope
 
 // ConvertSurfaceToCorroborationResponse: what ConvertSurfaceToCorroboration answers.
-type ConvertSurfaceToCorroborationResponse map[string]any
+type ConvertSurfaceToCorroborationResponse CorroborationEnvelope
 
 // RestoreSurfaceResponse: what RestoreSurface answers.
 type RestoreSurfaceResponse SurfaceEnvelope
@@ -302,7 +305,9 @@ type StartTrackerResponse struct {
 }
 
 // SurveyNowResponse: what SurveyNow answers.
-type SurveyNowResponse map[string]any
+type SurveyNowResponse struct {
+	Survey Survey `json:"survey"`
+}
 
 // ListSurveysResponse: what ListSurveys answers.
 type ListSurveysResponse struct {

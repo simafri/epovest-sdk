@@ -5,3 +5,7 @@
 module github.com/simafri/epovest-sdk/go
 
 go 1.22
+
+// v1.0.0 envoyait `engine=<nil>` des qu'un parametre enumere restait vide : GetResults, GetResponses,
+// ListSources, ListQuests et GetLogbook etaient refuses par l'API.
+retract v1.0.0

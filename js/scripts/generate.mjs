@@ -30,7 +30,10 @@ const VERBS = ['get', 'post', 'put', 'patch', 'delete'];
 
 const spec = parse(await readFile(SPEC, 'utf8'));
 
-await writeFile(new URL('schema.d.ts', SRC), astToString(await openapiTS(SPEC)));
+// `defaultNonNullable: false` : par défaut, l'outil rend OBLIGATOIRE tout champ qui porte un `default`.
+// C'est juste d'une réponse, et faux d'un corps qu'on envoie : `notify_on_survey` devenait requis pour
+// créer un suivi, et l'exemple du README ne compilait pas.
+await writeFile(new URL('schema.d.ts', SRC), astToString(await openapiTS(SPEC, { defaultNonNullable: false })));
 
 await writeFile(new URL('models.ts', SRC), models(spec));
 
@@ -114,6 +117,7 @@ function flag(name, declared) {
     name,
     type: array ? 'array' : (schema.type ?? 'string'),
     items: array ? (items?.type ?? 'string') : undefined,
+    required: declared?.in === 'query' && declared.required === true,
     values: (array ? items?.enum : schema.enum) ?? undefined,
     description: (declared?.description ?? '').trim(),
   };
@@ -137,7 +141,7 @@ function models(spec) {
 function client(operations) {
   const lines = [
     banner(),
-    "import { EpovestClient } from './client.js';",
+    "import { EpovestClient, segment } from './client.js';",
     "import type { BodyOf, QueryOf, ResultOf } from './types.js';",
     '',
     '/**',
@@ -167,14 +171,14 @@ function client(operations) {
 function method(operation) {
   const members = [];
   if (operation.query.length > 0) {
-    members.push(`query?: QueryOf<'${operation.id}'>;`);
+    members.push(`query${operation.query.some((one) => one.required) ? '' : '?'}: QueryOf<'${operation.id}'>;`);
   }
   if (operation.body !== undefined) {
     members.push(`body${operation.body.required === true ? '' : '?'}: BodyOf<'${operation.id}'>;`);
   }
   members.push('signal?: AbortSignal;', 'headers?: Record<string, string>;');
 
-  const required = operation.body?.required === true;
+  const required = operation.body?.required === true || operation.query.some((one) => one.required);
   const options = `options${required ? '' : '?'}: { ${members.join(' ')} }`;
   const args = [...operation.params.map((parameter) => `${parameter.name}: string`), options].join(', ');
   const url = operation.params.length === 0 ? `'${operation.path}'` : template(operation.path);
@@ -182,7 +186,8 @@ function method(operation) {
   return [
     '',
     ...docblock(operation),
-    `  ${operation.id}(${args}): Promise<ResultOf<'${operation.id}'>> {`,
+    // `async`, so that an id refused by `segment` rejects the promise like every other failure.
+    `  async ${operation.id}(${args}): Promise<ResultOf<'${operation.id}'>> {`,
     `    return this.request('${operation.method}', ${url}, options);`,
     '  }',
   ];
@@ -204,6 +209,8 @@ function commands(operations) {
     "  readonly items?: 'string' | 'integer' | 'number' | 'boolean';",
     '  /** The accepted values, when the description enumerates them. */',
     '  readonly values?: readonly string[];',
+    '  /** Whether the route refuses the call without it. */',
+    '  readonly required?: boolean;',
     '  readonly description: string;',
     '}',
     '',
@@ -277,6 +284,9 @@ function parameter(flag) {
   if (flag.values !== undefined) {
     members.push(`values: ${JSON.stringify(flag.values)}`);
   }
+  if (flag.required) {
+    members.push('required: true');
+  }
   members.push(`description: ${JSON.stringify(flag.description)}`);
 
   return `{ ${members.join(', ')} }, `;
@@ -297,7 +307,7 @@ function kebab(id) {
 
 /** `/surfaces/{id}/checks/{key}` reads back as a template literal, each value escaped. */
 function template(path) {
-  return '`' + path.replace(/\{(\w+)\}/g, (_, name) => `\${encodeURIComponent(${name})}`) + '`';
+  return '`' + path.replace(/\{(\w+)\}/g, (_, name) => `\${segment('${name}', ${name})}`) + '`';
 }
 
 function docblock(operation) {

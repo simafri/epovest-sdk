@@ -247,3 +247,68 @@ def test_the_asynchronous_client_paginates_the_same_way():
 
     assert len(asyncio.run(run())) == 2
     assert len(calls) == 2
+
+
+def test_a_successful_answer_that_is_not_json_is_an_error_never_data():
+    transport, _ = stub(httpx.Response(200, text="<html>Sign in to the Wi-Fi</html>"))
+
+    with pytest.raises(EpovestError) as raised:
+        client(transport).list_trackers()
+
+    assert raised.value.status == 200
+    assert raised.value.code == "invalid_response"
+
+
+def test_a_header_of_the_caller_replaces_the_default_one_whatever_its_case_and_never_the_key():
+    transport, calls = stub(ok({"trackers": []}))
+
+    client(
+        transport, headers={"user-agent": "acme/1", "authorization": "Bearer other"}
+    ).list_trackers()
+
+    assert calls[0].headers.get_list("User-Agent") == ["acme/1"]
+    assert calls[0].headers.get_list("Authorization") == ["Bearer epo_test"]
+
+
+@pytest.mark.parametrize("value", ["", "  ", ".", "..", None])
+def test_an_id_that_would_change_the_route_is_refused_before_anything_leaves(value):
+    transport, calls = stub()
+
+    with pytest.raises(ValueError, match="`id` takes an id"):
+        client(transport).get_tracker(value)
+
+    assert calls == []
+
+
+def test_a_wait_of_hours_is_handed_back_at_once_with_what_the_api_asked():
+    transport, calls = stub(
+        ok({"error": "rate_limited", "message": "Later."}, 429, {"Retry-After": "43200"})
+    )
+
+    with pytest.raises(EpovestError) as raised:
+        client(transport, max_retries=2).contact_support(body={"message": "Hello"})
+
+    assert raised.value.retry_after == 43200
+    assert len(calls) == 1
+
+
+def test_a_redirect_is_an_error_even_on_a_client_that_follows_them():
+    transport, calls = stub(httpx.Response(301, headers={"Location": "https://elsewhere.example/"}))
+    epovest = Epovest(
+        "epo_test", http_client=httpx.Client(transport=transport, follow_redirects=True)
+    )
+
+    with pytest.raises(EpovestError, match="redirect to https://elsewhere.example/") as raised:
+        epovest.create_tracker(body={"title": "x"})
+
+    assert raised.value.status == 301
+    assert len(calls) == 1
+
+
+def test_a_write_without_an_answer_says_it_may_have_landed():
+    transport, calls = stub(httpx.ReadTimeout("silence"))
+
+    with pytest.raises(EpovestConnectionError, match="may have landed"):
+        client(transport, max_retries=2).topup_credits(body={"amount_minor": 5000})
+
+    assert len(calls) == 1

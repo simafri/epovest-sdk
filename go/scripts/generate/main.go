@@ -1,6 +1,6 @@
 // Commande generate reecrit la partie generee du SDK Go depuis docs/openapi.yaml.
 //
-//	cd sdk/go && go run ./scripts/generate
+//	cd sdk/go/scripts/generate && go run .
 //
 // Trois fichiers en sortent, et aucun ne s'edite a la main :
 //
@@ -31,7 +31,7 @@ import (
 
 var verbs = []string{"get", "post", "put", "patch", "delete"}
 
-const banner = "// FICHIER GENERE, ne pas editer : `go run ./scripts/generate` le reecrit depuis\n" +
+const banner = "// FICHIER GENERE, ne pas editer : `go run .` dans scripts/generate le reecrit depuis\n" +
 	"// docs/openapi.yaml, la description de l'API que ce SDK parle.\n\npackage epovest\n"
 
 // Les sigles que Go veut voir en capitales, sans quoi `UrlHttpApi` traverserait toute la surface
@@ -70,7 +70,7 @@ type schema struct {
 	PropertyOrder        []string           `yaml:"-"`
 	Required             []string           `yaml:"required"`
 	Nullable             bool               `yaml:"nullable"`
-	AdditionalProperties any                `yaml:"additionalProperties"`
+	AdditionalProperties yaml.Node          `yaml:"additionalProperties"`
 	OneOf                []*schema          `yaml:"oneOf"`
 	AnyOf                []*schema          `yaml:"anyOf"`
 	AllOf                []*schema          `yaml:"allOf"`
@@ -209,6 +209,11 @@ func child(node *yaml.Node, key string) *yaml.Node {
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if node.Content[i].Value == key {
+			// Une ANCRE reprise ailleurs (`properties: *trackerFields`) se lit comme ce qu'elle
+			// designe : le noeud alias, lui, ne porte aucun contenu.
+			if node.Content[i+1].Kind == yaml.AliasNode {
+				return node.Content[i+1].Alias
+			}
 			return node.Content[i+1]
 		}
 	}
@@ -343,7 +348,13 @@ func successSchema(responses *yaml.Node) (*schema, error) {
 		one.PropertyOrder = keysInOrder(node)
 		orderNested(node, one)
 
-		fingerprint := fmt.Sprint(node)
+		// Le YAML re-ecrit, et jamais `fmt.Sprint(node)` : un noeud porte sa LIGNE, donc deux corps
+		// identiques ne se reconnaissaient pas, et six reponses sortaient en table sans type.
+		text, err := yaml.Marshal(node)
+		if err != nil {
+			return nil, err
+		}
+		fingerprint := string(text)
 		if encoded[fingerprint] {
 			continue
 		}
@@ -448,7 +459,11 @@ func clients(operations []operation) string {
 			out.WriteString(fmt.Sprintf("type %sParams struct {\n", one.Name))
 			for _, parameter := range one.Query {
 				field := pascal(parameter.Name)
-				out.WriteString(fieldComment(field, parameter.Description, 1))
+				description := parameter.Description
+				if parameter.Required {
+					description = strings.TrimSpace("Required. " + description)
+				}
+				out.WriteString(fieldComment(field, description, 1))
 				out.WriteString(fmt.Sprintf("\t%s %s\n", field, queryType(parameter)))
 			}
 			out.WriteString("}\n")
@@ -480,6 +495,11 @@ func method(one operation) string {
 	out.WriteString(fmt.Sprintf("func (c *Client) %s(%s) (*%sResponse, error) {\n",
 		one.Name, strings.Join(arguments, ", "), one.Name))
 
+	for _, name := range one.PathParams {
+		variable := lowerCamel(name)
+		out.WriteString(fmt.Sprintf("\t%sSegment, err := segment(%q, %s)\n", variable, name, variable))
+		out.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n\n")
+	}
 	out.WriteString(fmt.Sprintf("\tpath := %s\n", pathExpression(one.Path)))
 
 	if len(one.Query) > 0 {
@@ -504,8 +524,8 @@ func method(one operation) string {
 	return out.String()
 }
 
-// pathExpression rend le chemin, en echappant chaque segment variable : un identifiant est une
-// donnee, jamais un morceau d'URL a coller tel quel.
+// pathExpression rend le chemin, a partir des segments que `segment` a deja echappes et controles :
+// un identifiant est une donnee, jamais un morceau d'URL a coller tel quel.
 func pathExpression(path string) string {
 	if !strings.Contains(path, "{") {
 		return fmt.Sprintf("%q", path)
@@ -523,7 +543,7 @@ func pathExpression(path string) string {
 		if open > 0 {
 			parts = append(parts, fmt.Sprintf("%q", rest[:open]))
 		}
-		parts = append(parts, fmt.Sprintf("url.PathEscape(%s)", lowerCamel(rest[open+1:closing])))
+		parts = append(parts, lowerCamel(rest[open+1:closing])+"Segment")
 		rest = rest[closing+1:]
 	}
 	if rest != "" {
@@ -674,6 +694,9 @@ func goType(one *schema, required bool, depth int) string {
 		return pointerIf(!required, one.Ref[strings.LastIndex(one.Ref, "/")+1:])
 	}
 
+	if only, nullable := single(one); only != nil {
+		return goType(only, required && !nullable, depth)
+	}
 	if len(one.OneOf) > 0 || len(one.AnyOf) > 0 || len(one.AllOf) > 0 {
 		return "any"
 	}
@@ -696,13 +719,39 @@ func goType(one *schema, required bool, depth int) string {
 		return "[]" + goType(one.Items, true, depth)
 	case "object":
 		if len(one.Properties) == 0 {
-			return pointerIf(false, "map[string]any")
+			// Une table libre dit parfois ce que valent ses entrees : le type le repete.
+			values := &schema{}
+			if one.AdditionalProperties.Kind == yaml.MappingNode && one.AdditionalProperties.Decode(values) == nil {
+				return "map[string]" + goType(values, true, depth)
+			}
+			return "map[string]any"
 		}
 
 		return pointerIf(optional && depth > 0, structOf(one, depth))
 	default:
 		return "any"
 	}
+}
+
+// single rend le seul schema qu'une composition designe vraiment : `oneOf: [X, null]` dit « X, ou
+// rien », et `allOf: [X]` ne sert qu'a poser une description a cote d'une reference. nil quand la
+// composition en melange plusieurs.
+func single(one *schema) (*schema, bool) {
+	var only *schema
+	nullable := false
+
+	for _, part := range append(append(append([]*schema{}, one.OneOf...), one.AnyOf...), one.AllOf...) {
+		if kind, _ := typeOf(part); kind == "null" {
+			nullable = true
+			continue
+		}
+		if only != nil {
+			return nil, false
+		}
+		only = part
+	}
+
+	return only, nullable
 }
 
 func typeOf(one *schema) (string, bool) {
@@ -763,7 +812,18 @@ func structOf(one *schema, depth int) string {
 	return out.String()
 }
 
+// queryType rend le type d'un parametre de requete : pointe quand il est facultatif, pour que nil dise
+// « pas pose », et nu quand la route le demande, pour que l'editeur le dise avant l'API.
 func queryType(one parameter) string {
+	kind := optionalType(one)
+	if one.Required {
+		return strings.TrimPrefix(kind, "*")
+	}
+
+	return kind
+}
+
+func optionalType(one parameter) string {
 	kind, _ := typeOf(&one.Schema)
 	switch kind {
 	case "integer":

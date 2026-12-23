@@ -3,7 +3,7 @@
  * `docs/openapi.yaml`, the description of the API this SDK speaks.
  */
 
-import { EpovestClient } from './client.js';
+import { EpovestClient, segment } from './client.js';
 import type { BodyOf, QueryOf, ResultOf } from './types.js';
 
 /**
@@ -28,7 +28,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /trackers`. Scope: `read`. MCP tool: `list_trackers`.
    */
-  listTrackers(options?: { query?: QueryOf<'listTrackers'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listTrackers'>> {
+  async listTrackers(options?: { query?: QueryOf<'listTrackers'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listTrackers'>> {
     return this.request('GET', '/trackers', options);
   }
 
@@ -43,7 +43,7 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers`. Scope: `write`. MCP tool: `create_tracker`.
    */
-  createTracker(options: { body: BodyOf<'createTracker'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createTracker'>> {
+  async createTracker(options: { body: BodyOf<'createTracker'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createTracker'>> {
     return this.request('POST', '/trackers', options);
   }
 
@@ -55,36 +55,51 @@ export class Epovest extends EpovestClient {
    *
    * `GET /trackers/{id}`. Scope: `read`.
    */
-  getTracker(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getTracker'>> {
-    return this.request('GET', `/trackers/${encodeURIComponent(id)}`, options);
+  async getTracker(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getTracker'>> {
+    return this.request('GET', `/trackers/${segment('id', id)}`, options);
   }
 
   /**
    * Update the configuration of a tracker
    *
    * Takes the same fields as the creation, all optional: only the fields you send change, and a
-   * sent list replaces the previous one entirely. Keywords, analysts and the title apply in
-   * place. Changing the prompts, engines, frequency or resolution of a tracker that has measured
-   * creates a new version: the score series continues across versions, and the response carries
-   * the new tracker with its new id, next to `version_created`. Manager or above.
+   * sent list replaces the previous one entirely: to add a keyword, send the whole list with the
+   * new one in it. A keyword or an analyst left out stops being tracked, and sending it again
+   * brings it back with its history. Keywords, analysts and the title apply in place. Changing
+   * the prompts, engines, frequency or resolution of a version that HAS measured creates a new
+   * version: the score series continues across versions, and the response carries the new
+   * tracker with its new id, next to `version_created`. A version that has not measured yet is
+   * amended in place and keeps its id, so `version_created` is `false`.
+   *
+   * On a tracker that is measuring, a new version takes its own survey of the current period
+   * within the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the
+   * future makes it wait: name the amount to the person first.
+   *
+   * A paused tracker takes all of it, the collection settings included. The call writes the
+   * configuration and nothing else: no survey runs, no credit is reserved, the tracker stays
+   * paused with its `pause_reason`, and what you set takes effect at the next
+   * `POST /trackers/{id}/start`. A version created this way is born paused as well. Manager or
+   * above.
    *
    * `PATCH /trackers/{id}`. Scope: `write`. MCP tool: `update_tracker`.
    */
-  updateTracker(id: string, options: { body: BodyOf<'updateTracker'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateTracker'>> {
-    return this.request('PATCH', `/trackers/${encodeURIComponent(id)}`, options);
+  async updateTracker(id: string, options: { body: BodyOf<'updateTracker'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateTracker'>> {
+    return this.request('PATCH', `/trackers/${segment('id', id)}`, options);
   }
 
   /**
    * Start or restart the measurement
    *
    * Starts the measurement against the credit balance, and its first survey runs there and then,
-   * whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
-   * on a tracker already measuring answers with that tracker. Owner only.
+   * whatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,
+   * nothing runs until that moment, and that holds for a date chosen while the tracker was paused.
+   * Restarting a paused tracker picks its schedule back up, at whatever configuration it carries
+   * now. Replaying it on a tracker already measuring answers with that tracker. Owner only.
    *
    * `POST /trackers/{id}/start`. Scope: `write`. MCP tool: `start_tracker`.
    */
-  startTracker(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'startTracker'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/start`, options);
+  async startTracker(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'startTracker'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/start`, options);
   }
 
   /**
@@ -101,8 +116,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers/{id}/survey`. Scope: `write`. MCP tool: `survey_now`.
    */
-  surveyNow(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'surveyNow'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/survey`, options);
+  async surveyNow(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'surveyNow'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/survey`, options);
   }
 
   /**
@@ -113,8 +128,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers/{id}/pause`. Scope: `write`. MCP tool: `pause_tracker`.
    */
-  pauseTracker(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'pauseTracker'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/pause`, options);
+  async pauseTracker(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'pauseTracker'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/pause`, options);
   }
 
   /**
@@ -127,8 +142,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers/{id}/archive`. Scope: `write`. MCP tool: `archive_tracker`.
    */
-  archiveTracker(id: string, options?: { body?: BodyOf<'archiveTracker'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'archiveTracker'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/archive`, options);
+  async archiveTracker(id: string, options?: { body?: BodyOf<'archiveTracker'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'archiveTracker'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/archive`, options);
   }
 
   /**
@@ -140,8 +155,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /trackers/{id}/surveys`. Scope: `read`.
    */
-  listSurveys(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSurveys'>> {
-    return this.request('GET', `/trackers/${encodeURIComponent(id)}/surveys`, options);
+  async listSurveys(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSurveys'>> {
+    return this.request('GET', `/trackers/${segment('id', id)}/surveys`, options);
   }
 
   /**
@@ -151,8 +166,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /trackers/{id}/scores`. Scope: `read`. MCP tool: `get_results`.
    */
-  getResults(id: string, options?: { query?: QueryOf<'getResults'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getResults'>> {
-    return this.request('GET', `/trackers/${encodeURIComponent(id)}/scores`, options);
+  async getResults(id: string, options?: { query?: QueryOf<'getResults'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getResults'>> {
+    return this.request('GET', `/trackers/${segment('id', id)}/scores`, options);
   }
 
   /**
@@ -165,8 +180,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /trackers/{id}/responses`. Scope: `read`. MCP tool: `get_responses`.
    */
-  getResponses(id: string, options?: { query?: QueryOf<'getResponses'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getResponses'>> {
-    return this.request('GET', `/trackers/${encodeURIComponent(id)}/responses`, options);
+  async getResponses(id: string, options: { query: QueryOf<'getResponses'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getResponses'>> {
+    return this.request('GET', `/trackers/${segment('id', id)}/responses`, options);
   }
 
   /**
@@ -178,8 +193,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /trackers/{id}/discoveries`. Scope: `read`. MCP tool: `list_keyword_discoveries`.
    */
-  listKeywordDiscoveries(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listKeywordDiscoveries'>> {
-    return this.request('GET', `/trackers/${encodeURIComponent(id)}/discoveries`, options);
+  async listKeywordDiscoveries(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listKeywordDiscoveries'>> {
+    return this.request('GET', `/trackers/${segment('id', id)}/discoveries`, options);
   }
 
   /**
@@ -192,8 +207,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers/{id}/discoveries/accept`. Scope: `write`. MCP tool: `accept_keyword_discovery`.
    */
-  acceptKeywordDiscovery(id: string, options: { body: BodyOf<'acceptKeywordDiscovery'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'acceptKeywordDiscovery'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/discoveries/accept`, options);
+  async acceptKeywordDiscovery(id: string, options: { body: BodyOf<'acceptKeywordDiscovery'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'acceptKeywordDiscovery'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/discoveries/accept`, options);
   }
 
   /**
@@ -204,8 +219,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers/{id}/discoveries/dismiss`. Scope: `write`. MCP tool: `dismiss_keyword_discovery`.
    */
-  dismissKeywordDiscovery(id: string, options: { body: BodyOf<'dismissKeywordDiscovery'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'dismissKeywordDiscovery'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/discoveries/dismiss`, options);
+  async dismissKeywordDiscovery(id: string, options: { body: BodyOf<'dismissKeywordDiscovery'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'dismissKeywordDiscovery'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/discoveries/dismiss`, options);
   }
 
   /**
@@ -216,8 +231,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /trackers/{id}/discoveries/restore`. Scope: `write`. MCP tool: `restore_keyword_discovery`.
    */
-  restoreKeywordDiscovery(id: string, options: { body: BodyOf<'restoreKeywordDiscovery'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreKeywordDiscovery'>> {
-    return this.request('POST', `/trackers/${encodeURIComponent(id)}/discoveries/restore`, options);
+  async restoreKeywordDiscovery(id: string, options: { body: BodyOf<'restoreKeywordDiscovery'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreKeywordDiscovery'>> {
+    return this.request('POST', `/trackers/${segment('id', id)}/discoveries/restore`, options);
   }
 
   /**
@@ -229,7 +244,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects`. Scope: `read`. MCP tool: `list_projects`.
    */
-  listProjects(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listProjects'>> {
+  async listProjects(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listProjects'>> {
     return this.request('GET', '/projects', options);
   }
 
@@ -242,7 +257,7 @@ export class Epovest extends EpovestClient {
    *
    * `POST /projects`. Scope: `write`. MCP tool: `create_project`.
    */
-  createProject(options: { body: BodyOf<'createProject'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createProject'>> {
+  async createProject(options: { body: BodyOf<'createProject'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createProject'>> {
     return this.request('POST', '/projects', options);
   }
 
@@ -255,8 +270,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /projects/{id}`. Scope: `write`. MCP tool: `rename_project`.
    */
-  renameProject(id: string, options: { body: BodyOf<'renameProject'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'renameProject'>> {
-    return this.request('PATCH', `/projects/${encodeURIComponent(id)}`, options);
+  async renameProject(id: string, options: { body: BodyOf<'renameProject'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'renameProject'>> {
+    return this.request('PATCH', `/projects/${segment('id', id)}`, options);
   }
 
   /**
@@ -269,8 +284,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects/{id}/canon`. Scope: `read`. MCP tool: `get_canon`.
    */
-  getCanon(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getCanon'>> {
-    return this.request('GET', `/projects/${encodeURIComponent(id)}/canon`, options);
+  async getCanon(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getCanon'>> {
+    return this.request('GET', `/projects/${segment('id', id)}/canon`, options);
   }
 
   /**
@@ -284,8 +299,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /projects/{id}/canon`. Scope: `write`. MCP tool: `update_project_canon`.
    */
-  updateProjectCanon(id: string, options: { body: BodyOf<'updateProjectCanon'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateProjectCanon'>> {
-    return this.request('PATCH', `/projects/${encodeURIComponent(id)}/canon`, options);
+  async updateProjectCanon(id: string, options: { body: BodyOf<'updateProjectCanon'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateProjectCanon'>> {
+    return this.request('PATCH', `/projects/${segment('id', id)}/canon`, options);
   }
 
   /**
@@ -298,8 +313,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /projects/{id}/archive`. Scope: `write`. MCP tool: `archive_project`.
    */
-  archiveProject(id: string, options?: { body?: BodyOf<'archiveProject'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'archiveProject'>> {
-    return this.request('POST', `/projects/${encodeURIComponent(id)}/archive`, options);
+  async archiveProject(id: string, options?: { body?: BodyOf<'archiveProject'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'archiveProject'>> {
+    return this.request('POST', `/projects/${segment('id', id)}/archive`, options);
   }
 
   /**
@@ -312,8 +327,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects/{id}/link-targets`. Scope: `read`. MCP tool: `get_link_targets`.
    */
-  getLinkTargets(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getLinkTargets'>> {
-    return this.request('GET', `/projects/${encodeURIComponent(id)}/link-targets`, options);
+  async getLinkTargets(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getLinkTargets'>> {
+    return this.request('GET', `/projects/${segment('id', id)}/link-targets`, options);
   }
 
   /**
@@ -327,8 +342,8 @@ export class Epovest extends EpovestClient {
    *
    * `PUT /projects/{id}/link-targets`. Scope: `write`. MCP tool: `set_link_targets`.
    */
-  setLinkTargets(id: string, options: { body: BodyOf<'setLinkTargets'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'setLinkTargets'>> {
-    return this.request('PUT', `/projects/${encodeURIComponent(id)}/link-targets`, options);
+  async setLinkTargets(id: string, options: { body: BodyOf<'setLinkTargets'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'setLinkTargets'>> {
+    return this.request('PUT', `/projects/${segment('id', id)}/link-targets`, options);
   }
 
   /**
@@ -339,8 +354,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects/{id}/surfaces`. Scope: `read`. MCP tool: `list_surfaces`.
    */
-  listSurfaces(id: string, options?: { query?: QueryOf<'listSurfaces'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSurfaces'>> {
-    return this.request('GET', `/projects/${encodeURIComponent(id)}/surfaces`, options);
+  async listSurfaces(id: string, options?: { query?: QueryOf<'listSurfaces'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSurfaces'>> {
+    return this.request('GET', `/projects/${segment('id', id)}/surfaces`, options);
   }
 
   /**
@@ -352,8 +367,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /projects/{id}/surfaces`. Scope: `write`. MCP tool: `create_surface`.
    */
-  createSurface(id: string, options: { body: BodyOf<'createSurface'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createSurface'>> {
-    return this.request('POST', `/projects/${encodeURIComponent(id)}/surfaces`, options);
+  async createSurface(id: string, options: { body: BodyOf<'createSurface'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createSurface'>> {
+    return this.request('POST', `/projects/${segment('id', id)}/surfaces`, options);
   }
 
   /**
@@ -368,8 +383,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /surfaces/{id}`. Scope: `write`. MCP tool: `update_surface`.
    */
-  updateSurface(id: string, options: { body: BodyOf<'updateSurface'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateSurface'>> {
-    return this.request('PATCH', `/surfaces/${encodeURIComponent(id)}`, options);
+  async updateSurface(id: string, options: { body: BodyOf<'updateSurface'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateSurface'>> {
+    return this.request('PATCH', `/surfaces/${segment('id', id)}`, options);
   }
 
   /**
@@ -382,8 +397,8 @@ export class Epovest extends EpovestClient {
    *
    * `DELETE /surfaces/{id}`. Scope: `write`. MCP tool: `delete_surface`.
    */
-  deleteSurface(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'deleteSurface'>> {
-    return this.request('DELETE', `/surfaces/${encodeURIComponent(id)}`, options);
+  async deleteSurface(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'deleteSurface'>> {
+    return this.request('DELETE', `/surfaces/${segment('id', id)}`, options);
   }
 
   /**
@@ -393,8 +408,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /surfaces/{id}/restore`. Scope: `write`. MCP tool: `restore_surface`.
    */
-  restoreSurface(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreSurface'>> {
-    return this.request('POST', `/surfaces/${encodeURIComponent(id)}/restore`, options);
+  async restoreSurface(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreSurface'>> {
+    return this.request('POST', `/surfaces/${segment('id', id)}/restore`, options);
   }
 
   /**
@@ -410,8 +425,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /surfaces/{id}/checklist`. Scope: `write`. MCP tool: `tick_surface_checklist`.
    */
-  tickSurfaceChecklist(id: string, options: { body: BodyOf<'tickSurfaceChecklist'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'tickSurfaceChecklist'>> {
-    return this.request('PATCH', `/surfaces/${encodeURIComponent(id)}/checklist`, options);
+  async tickSurfaceChecklist(id: string, options: { body: BodyOf<'tickSurfaceChecklist'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'tickSurfaceChecklist'>> {
+    return this.request('PATCH', `/surfaces/${segment('id', id)}/checklist`, options);
   }
 
   /**
@@ -427,8 +442,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /surfaces/{id}/checks`. Scope: `write`. MCP tool: `add_surface_check`.
    */
-  addSurfaceCheck(id: string, options: { body: BodyOf<'addSurfaceCheck'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'addSurfaceCheck'>> {
-    return this.request('POST', `/surfaces/${encodeURIComponent(id)}/checks`, options);
+  async addSurfaceCheck(id: string, options: { body: BodyOf<'addSurfaceCheck'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'addSurfaceCheck'>> {
+    return this.request('POST', `/surfaces/${segment('id', id)}/checks`, options);
   }
 
   /**
@@ -439,8 +454,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /surfaces/{id}/checks/{key}`. Scope: `write`. MCP tool: `update_surface_check`.
    */
-  updateSurfaceCheck(id: string, key: string, options: { body: BodyOf<'updateSurfaceCheck'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateSurfaceCheck'>> {
-    return this.request('PATCH', `/surfaces/${encodeURIComponent(id)}/checks/${encodeURIComponent(key)}`, options);
+  async updateSurfaceCheck(id: string, key: string, options: { body: BodyOf<'updateSurfaceCheck'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateSurfaceCheck'>> {
+    return this.request('PATCH', `/surfaces/${segment('id', id)}/checks/${segment('key', key)}`, options);
   }
 
   /**
@@ -451,8 +466,8 @@ export class Epovest extends EpovestClient {
    *
    * `DELETE /surfaces/{id}/checks/{key}`. Scope: `write`. MCP tool: `delete_surface_check`.
    */
-  deleteSurfaceCheck(id: string, key: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'deleteSurfaceCheck'>> {
-    return this.request('DELETE', `/surfaces/${encodeURIComponent(id)}/checks/${encodeURIComponent(key)}`, options);
+  async deleteSurfaceCheck(id: string, key: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'deleteSurfaceCheck'>> {
+    return this.request('DELETE', `/surfaces/${segment('id', id)}/checks/${segment('key', key)}`, options);
   }
 
   /**
@@ -462,8 +477,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /surfaces/{id}/checks/{key}/restore`. Scope: `write`. MCP tool: `restore_surface_check`.
    */
-  restoreSurfaceCheck(id: string, key: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreSurfaceCheck'>> {
-    return this.request('POST', `/surfaces/${encodeURIComponent(id)}/checks/${encodeURIComponent(key)}/restore`, options);
+  async restoreSurfaceCheck(id: string, key: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreSurfaceCheck'>> {
+    return this.request('POST', `/surfaces/${segment('id', id)}/checks/${segment('key', key)}/restore`, options);
   }
 
   /**
@@ -477,8 +492,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /surfaces/{id}/convert-to-corroboration`. Scope: `write`. MCP tool: `convert_surface_to_corroboration`.
    */
-  convertSurfaceToCorroboration(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'convertSurfaceToCorroboration'>> {
-    return this.request('POST', `/surfaces/${encodeURIComponent(id)}/convert-to-corroboration`, options);
+  async convertSurfaceToCorroboration(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'convertSurfaceToCorroboration'>> {
+    return this.request('POST', `/surfaces/${segment('id', id)}/convert-to-corroboration`, options);
   }
 
   /**
@@ -491,8 +506,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects/{id}/corroborations`. Scope: `read`. MCP tool: `list_corroborations`.
    */
-  listCorroborations(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listCorroborations'>> {
-    return this.request('GET', `/projects/${encodeURIComponent(id)}/corroborations`, options);
+  async listCorroborations(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listCorroborations'>> {
+    return this.request('GET', `/projects/${segment('id', id)}/corroborations`, options);
   }
 
   /**
@@ -504,8 +519,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /projects/{id}/corroborations`. Scope: `write`. MCP tool: `create_corroboration`.
    */
-  createCorroboration(id: string, options: { body: BodyOf<'createCorroboration'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createCorroboration'>> {
-    return this.request('POST', `/projects/${encodeURIComponent(id)}/corroborations`, options);
+  async createCorroboration(id: string, options: { body: BodyOf<'createCorroboration'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createCorroboration'>> {
+    return this.request('POST', `/projects/${segment('id', id)}/corroborations`, options);
   }
 
   /**
@@ -517,8 +532,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /projects/{id}/corroborations/monitoring`. Scope: `write`.
    */
-  setRegistryMonitoring(id: string, options: { body: BodyOf<'setRegistryMonitoring'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'setRegistryMonitoring'>> {
-    return this.request('POST', `/projects/${encodeURIComponent(id)}/corroborations/monitoring`, options);
+  async setRegistryMonitoring(id: string, options: { body: BodyOf<'setRegistryMonitoring'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'setRegistryMonitoring'>> {
+    return this.request('POST', `/projects/${segment('id', id)}/corroborations/monitoring`, options);
   }
 
   /**
@@ -533,8 +548,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /corroborations/{id}`. Scope: `write`. MCP tool: `update_corroboration`.
    */
-  updateCorroboration(id: string, options: { body: BodyOf<'updateCorroboration'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateCorroboration'>> {
-    return this.request('PATCH', `/corroborations/${encodeURIComponent(id)}`, options);
+  async updateCorroboration(id: string, options: { body: BodyOf<'updateCorroboration'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateCorroboration'>> {
+    return this.request('PATCH', `/corroborations/${segment('id', id)}`, options);
   }
 
   /**
@@ -548,8 +563,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /corroborations/{id}/verify`. Scope: `write`. MCP tool: `verify_corroboration`.
    */
-  verifyCorroboration(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'verifyCorroboration'>> {
-    return this.request('POST', `/corroborations/${encodeURIComponent(id)}/verify`, options);
+  async verifyCorroboration(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'verifyCorroboration'>> {
+    return this.request('POST', `/corroborations/${segment('id', id)}/verify`, options);
   }
 
   /**
@@ -562,8 +577,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /corroborations/{id}/archive`. Scope: `write`. MCP tool: `archive_corroboration`.
    */
-  archiveCorroboration(id: string, options?: { body?: BodyOf<'archiveCorroboration'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'archiveCorroboration'>> {
-    return this.request('POST', `/corroborations/${encodeURIComponent(id)}/archive`, options);
+  async archiveCorroboration(id: string, options?: { body?: BodyOf<'archiveCorroboration'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'archiveCorroboration'>> {
+    return this.request('POST', `/corroborations/${segment('id', id)}/archive`, options);
   }
 
   /**
@@ -577,8 +592,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /corroborations/{id}/convert-to-surface`. Scope: `write`. MCP tool: `convert_corroboration_to_surface`.
    */
-  convertCorroborationToSurface(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'convertCorroborationToSurface'>> {
-    return this.request('POST', `/corroborations/${encodeURIComponent(id)}/convert-to-surface`, options);
+  async convertCorroborationToSurface(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'convertCorroborationToSurface'>> {
+    return this.request('POST', `/corroborations/${segment('id', id)}/convert-to-surface`, options);
   }
 
   /**
@@ -593,20 +608,21 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects/{id}/corroboration-candidates`. Scope: `read`. MCP tool: `list_corroboration_candidates`.
    */
-  listCorroborationCandidates(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listCorroborationCandidates'>> {
-    return this.request('GET', `/projects/${encodeURIComponent(id)}/corroboration-candidates`, options);
+  async listCorroborationCandidates(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listCorroborationCandidates'>> {
+    return this.request('GET', `/projects/${segment('id', id)}/corroboration-candidates`, options);
   }
 
   /**
    * Refuse a candidate by its address
    *
-   * That page is never proposed again for this project. Nothing is created or deleted, and the
-   * call is idempotent. Manager or above.
+   * That page stops being proposed for this project, and `dismissed` set to `false` lets it be
+   * proposed again. Nothing is created or deleted, and both moves are idempotent. Manager or
+   * above.
    *
    * `POST /projects/{id}/corroboration-candidates/dismiss`. Scope: `write`. MCP tool: `dismiss_corroboration_candidate`.
    */
-  dismissCorroborationCandidate(id: string, options: { body: BodyOf<'dismissCorroborationCandidate'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'dismissCorroborationCandidate'>> {
-    return this.request('POST', `/projects/${encodeURIComponent(id)}/corroboration-candidates/dismiss`, options);
+  async dismissCorroborationCandidate(id: string, options: { body: BodyOf<'dismissCorroborationCandidate'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'dismissCorroborationCandidate'>> {
+    return this.request('POST', `/projects/${segment('id', id)}/corroboration-candidates/dismiss`, options);
   }
 
   /**
@@ -620,8 +636,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /projects/{id}/logbook`. Scope: `read`. MCP tool: `get_logbook`.
    */
-  getLogbook(id: string, options?: { query?: QueryOf<'getLogbook'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getLogbook'>> {
-    return this.request('GET', `/projects/${encodeURIComponent(id)}/logbook`, options);
+  async getLogbook(id: string, options?: { query?: QueryOf<'getLogbook'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getLogbook'>> {
+    return this.request('GET', `/projects/${segment('id', id)}/logbook`, options);
   }
 
   /**
@@ -630,13 +646,14 @@ export class Epovest extends EpovestClient {
    * `occurred_at` is the date the action HAPPENED, past dates welcome: when the person says
    * "yesterday" or "last week", compute that date and pass it. The call is idempotent on
    * `(project, quest_id, label, occurred_at)`: send it again and you get the entry already
-   * recorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes
+   * recorded, with `200` instead of `201`. Without `occurred_at`, the same label sent again within
+   * ten minutes is read as that same retry. When the twin is one that had been taken out, it comes
    * back rather than being written a second time, and `restored` is `true` in the answer.
    *
    * `POST /projects/{id}/logbook`. Scope: `write`. MCP tool: `create_logbook_entry`.
    */
-  createLogbookEntry(id: string, options: { body: BodyOf<'createLogbookEntry'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createLogbookEntry'>> {
-    return this.request('POST', `/projects/${encodeURIComponent(id)}/logbook`, options);
+  async createLogbookEntry(id: string, options: { body: BodyOf<'createLogbookEntry'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createLogbookEntry'>> {
+    return this.request('POST', `/projects/${segment('id', id)}/logbook`, options);
   }
 
   /**
@@ -649,8 +666,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /logbook/{id}`. Scope: `write`. MCP tool: `update_logbook_entry`.
    */
-  updateLogbookEntry(id: string, options: { body: BodyOf<'updateLogbookEntry'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateLogbookEntry'>> {
-    return this.request('PATCH', `/logbook/${encodeURIComponent(id)}`, options);
+  async updateLogbookEntry(id: string, options: { body: BodyOf<'updateLogbookEntry'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateLogbookEntry'>> {
+    return this.request('PATCH', `/logbook/${segment('id', id)}`, options);
   }
 
   /**
@@ -663,8 +680,8 @@ export class Epovest extends EpovestClient {
    *
    * `DELETE /logbook/{id}`. Scope: `write`. MCP tool: `delete_logbook_entry`.
    */
-  deleteLogbookEntry(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'deleteLogbookEntry'>> {
-    return this.request('DELETE', `/logbook/${encodeURIComponent(id)}`, options);
+  async deleteLogbookEntry(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'deleteLogbookEntry'>> {
+    return this.request('DELETE', `/logbook/${segment('id', id)}`, options);
   }
 
   /**
@@ -674,8 +691,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /logbook/{id}/restore`. Scope: `write`. MCP tool: `restore_logbook_entry`.
    */
-  restoreLogbookEntry(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreLogbookEntry'>> {
-    return this.request('POST', `/logbook/${encodeURIComponent(id)}/restore`, options);
+  async restoreLogbookEntry(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'restoreLogbookEntry'>> {
+    return this.request('POST', `/logbook/${segment('id', id)}/restore`, options);
   }
 
   /**
@@ -690,7 +707,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /quests`. Scope: `read`. MCP tool: `list_quests`.
    */
-  listQuests(options?: { query?: QueryOf<'listQuests'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listQuests'>> {
+  async listQuests(options?: { query?: QueryOf<'listQuests'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listQuests'>> {
     return this.request('GET', '/quests', options);
   }
 
@@ -704,7 +721,7 @@ export class Epovest extends EpovestClient {
    *
    * `POST /quests`. Scope: `write`. MCP tool: `create_quest`.
    */
-  createQuest(options: { body: BodyOf<'createQuest'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createQuest'>> {
+  async createQuest(options: { body: BodyOf<'createQuest'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createQuest'>> {
     return this.request('POST', '/quests', options);
   }
 
@@ -716,8 +733,8 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /quests/{id}`. Scope: `write`. MCP tool: `update_quest`.
    */
-  updateQuest(id: string, options: { body: BodyOf<'updateQuest'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateQuest'>> {
-    return this.request('PATCH', `/quests/${encodeURIComponent(id)}`, options);
+  async updateQuest(id: string, options: { body: BodyOf<'updateQuest'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateQuest'>> {
+    return this.request('PATCH', `/quests/${segment('id', id)}`, options);
   }
 
   /**
@@ -727,8 +744,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /quests/{id}/complete`. Scope: `write`. MCP tool: `complete_quest`.
    */
-  completeQuest(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'completeQuest'>> {
-    return this.request('POST', `/quests/${encodeURIComponent(id)}/complete`, options);
+  async completeQuest(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'completeQuest'>> {
+    return this.request('POST', `/quests/${segment('id', id)}/complete`, options);
   }
 
   /**
@@ -738,8 +755,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /quests/{id}/dismiss`. Scope: `write`. MCP tool: `dismiss_quest`.
    */
-  dismissQuest(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'dismissQuest'>> {
-    return this.request('POST', `/quests/${encodeURIComponent(id)}/dismiss`, options);
+  async dismissQuest(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'dismissQuest'>> {
+    return this.request('POST', `/quests/${segment('id', id)}/dismiss`, options);
   }
 
   /**
@@ -750,8 +767,8 @@ export class Epovest extends EpovestClient {
    *
    * `POST /quests/{id}/reopen`. Scope: `write`. MCP tool: `reopen_quest`.
    */
-  reopenQuest(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'reopenQuest'>> {
-    return this.request('POST', `/quests/${encodeURIComponent(id)}/reopen`, options);
+  async reopenQuest(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'reopenQuest'>> {
+    return this.request('POST', `/quests/${segment('id', id)}/reopen`, options);
   }
 
   /**
@@ -761,7 +778,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /competitor-scans`. Scope: `read`. MCP tool: `list_competitor_scans`.
    */
-  listCompetitorScans(options?: { query?: QueryOf<'listCompetitorScans'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listCompetitorScans'>> {
+  async listCompetitorScans(options?: { query?: QueryOf<'listCompetitorScans'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listCompetitorScans'>> {
     return this.request('GET', '/competitor-scans', options);
   }
 
@@ -772,11 +789,11 @@ export class Epovest extends EpovestClient {
    * carries the questions it derived for you to read, and the amount it would cost as
    * `estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page
    * is what tells two companies with the same name apart. Three companies or more and the places
-   * rank by recurrence, by how many of the basket each one covers.
+   * rank by recurrence, by how many of the basket each one covers. Manager or above.
    *
    * `POST /competitor-scans`. Scope: `write`. MCP tool: `create_competitor_scan`.
    */
-  createCompetitorScan(options: { body: BodyOf<'createCompetitorScan'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createCompetitorScan'>> {
+  async createCompetitorScan(options: { body: BodyOf<'createCompetitorScan'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'createCompetitorScan'>> {
     return this.request('POST', '/competitor-scans', options);
   }
 
@@ -792,8 +809,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /competitor-scans/{id}`. Scope: `read`. MCP tool: `get_competitor_scan`.
    */
-  getCompetitorScan(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getCompetitorScan'>> {
-    return this.request('GET', `/competitor-scans/${encodeURIComponent(id)}`, options);
+  async getCompetitorScan(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getCompetitorScan'>> {
+    return this.request('GET', `/competitor-scans/${segment('id', id)}`, options);
   }
 
   /**
@@ -803,23 +820,24 @@ export class Epovest extends EpovestClient {
    * the current one; a question of the scan left out of the list is removed, and
    * `estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the
    * scan again on that cadence, `null` stops it: it states a state, and replays safely both ways.
+   * Manager or above for the questions, owner for the cadence.
    *
    * `PATCH /competitor-scans/{id}`. Scope: `write`. MCP tool: `update_competitor_scan`.
    */
-  updateCompetitorScan(id: string, options: { body: BodyOf<'updateCompetitorScan'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateCompetitorScan'>> {
-    return this.request('PATCH', `/competitor-scans/${encodeURIComponent(id)}`, options);
+  async updateCompetitorScan(id: string, options: { body: BodyOf<'updateCompetitorScan'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateCompetitorScan'>> {
+    return this.request('PATCH', `/competitor-scans/${segment('id', id)}`, options);
   }
 
   /**
    * Arm a competitor scan
    *
    * The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount
-   * to the person first. Replaying it answers with the scan already armed.
+   * to the person first. Replaying it answers with the scan already armed. Owner only.
    *
    * `POST /competitor-scans/{id}/start`. Scope: `write`. MCP tool: `start_competitor_scan`.
    */
-  startCompetitorScan(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'startCompetitorScan'>> {
-    return this.request('POST', `/competitor-scans/${encodeURIComponent(id)}/start`, options);
+  async startCompetitorScan(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'startCompetitorScan'>> {
+    return this.request('POST', `/competitor-scans/${segment('id', id)}/start`, options);
   }
 
   /**
@@ -833,7 +851,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /sources`. Scope: `read`. MCP tool: `list_sources`.
    */
-  listSources(options?: { query?: QueryOf<'listSources'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSources'>> {
+  async listSources(options?: { query?: QueryOf<'listSources'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSources'>> {
     return this.request('GET', '/sources', options);
   }
 
@@ -844,8 +862,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /sources/{id}`. Scope: `read`. MCP tool: `get_source`.
    */
-  getSource(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getSource'>> {
-    return this.request('GET', `/sources/${encodeURIComponent(id)}`, options);
+  async getSource(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getSource'>> {
+    return this.request('GET', `/sources/${segment('id', id)}`, options);
   }
 
   /**
@@ -859,8 +877,8 @@ export class Epovest extends EpovestClient {
    *
    * `GET /sources/{id}/channels`. Scope: `read`. MCP tool: `list_source_channels`.
    */
-  listSourceChannels(id: string, options?: { query?: QueryOf<'listSourceChannels'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSourceChannels'>> {
-    return this.request('GET', `/sources/${encodeURIComponent(id)}/channels`, options);
+  async listSourceChannels(id: string, options?: { query?: QueryOf<'listSourceChannels'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSourceChannels'>> {
+    return this.request('GET', `/sources/${segment('id', id)}/channels`, options);
   }
 
   /**
@@ -874,7 +892,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /account`. Scope: `read`. MCP tool: `get_account_settings`.
    */
-  getAccountSettings(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getAccountSettings'>> {
+  async getAccountSettings(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getAccountSettings'>> {
     return this.request('GET', '/account', options);
   }
 
@@ -891,7 +909,7 @@ export class Epovest extends EpovestClient {
    *
    * `PATCH /account`. Scope: `write`. MCP tool: `update_account_settings`.
    */
-  updateAccountSettings(options: { body: BodyOf<'updateAccountSettings'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateAccountSettings'>> {
+  async updateAccountSettings(options: { body: BodyOf<'updateAccountSettings'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'updateAccountSettings'>> {
     return this.request('PATCH', '/account', options);
   }
 
@@ -906,7 +924,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /credits`. Scope: `read`. MCP tool: `get_credits`.
    */
-  getCredits(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getCredits'>> {
+  async getCredits(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getCredits'>> {
     return this.request('GET', '/credits', options);
   }
 
@@ -922,7 +940,7 @@ export class Epovest extends EpovestClient {
    *
    * `POST /credits/topup`. Scope: `write`. MCP tool: `topup_credits`.
    */
-  topupCredits(options: { body: BodyOf<'topupCredits'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'topupCredits'>> {
+  async topupCredits(options: { body: BodyOf<'topupCredits'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'topupCredits'>> {
     return this.request('POST', '/credits/topup', options);
   }
 
@@ -937,7 +955,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /usage`. Scope: `read`. MCP tool: `get_usage`.
    */
-  getUsage(options?: { query?: QueryOf<'getUsage'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getUsage'>> {
+  async getUsage(options?: { query?: QueryOf<'getUsage'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getUsage'>> {
     return this.request('GET', '/usage', options);
   }
 
@@ -954,7 +972,7 @@ export class Epovest extends EpovestClient {
    *
    * `POST /support/messages`. Scope: `read`. MCP tool: `contact_support`.
    */
-  contactSupport(options: { body: BodyOf<'contactSupport'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'contactSupport'>> {
+  async contactSupport(options: { body: BodyOf<'contactSupport'>; signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'contactSupport'>> {
     return this.request('POST', '/support/messages', options);
   }
 
@@ -965,7 +983,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /support/threads`. Scope: `read`. MCP tool: `list_support_threads`.
    */
-  listSupportThreads(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSupportThreads'>> {
+  async listSupportThreads(options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'listSupportThreads'>> {
     return this.request('GET', '/support/threads', options);
   }
 
@@ -976,7 +994,7 @@ export class Epovest extends EpovestClient {
    *
    * `GET /support/threads/{id}`. Scope: `read`. MCP tool: `get_support_thread`.
    */
-  getSupportThread(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getSupportThread'>> {
-    return this.request('GET', `/support/threads/${encodeURIComponent(id)}`, options);
+  async getSupportThread(id: string, options?: { signal?: AbortSignal; headers?: Record<string, string>; }): Promise<ResultOf<'getSupportThread'>> {
+    return this.request('GET', `/support/threads/${segment('id', id)}`, options);
   }
 }

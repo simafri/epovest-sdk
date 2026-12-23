@@ -144,8 +144,19 @@ class TrackerCreate(TypedDict):
     project_id: NotRequired[str]
 
 
-class TrackerUpdate(TrackerCreate):
-    pass
+class TrackerUpdate(TypedDict):
+    title: NotRequired[str]
+    prompts: NotRequired[list[str]]
+    engines: NotRequired[list[Engine]]
+    frequency: NotRequired[SurveyFrequency]
+    resolution: NotRequired[SurveyResolution]
+    keywords: NotRequired[list[str | Keyword]]
+    analysts: NotRequired[list[AnalystType]]
+    custom_prompt: NotRequired[str]
+    discovery: NotRequired[bool]
+    notify_on_survey: NotRequired[bool]
+    next_survey_at: NotRequired[str]
+    project_id: NotRequired[str]
 
 
 class Survey(TypedDict):
@@ -222,11 +233,9 @@ class KeywordDiscovery(TypedDict):
 
 class DomainOrDomains1(TypedDict):
     domain: str
-    domains: NotRequired[list[str]]
 
 
 class DomainOrDomains2(TypedDict):
-    domain: NotRequired[str]
     domains: list[str]
 
 
@@ -304,6 +313,7 @@ class LinkTargets(TypedDict):
 
 class ChecklistCell(TypedDict):
     state: NotRequired[Literal["verified", "dismissed"]]
+    kind: NotRequired[ChecklistItemKind]
     canon_version: NotRequired[int | None]
     fresh: NotRequired[bool]
     reason: NotRequired[str]
@@ -339,7 +349,7 @@ class Checklist(TypedDict):
 
 
 class DomainAuthority(TypedDict):
-    domain: str
+    domain: str | None
     source_id: str | None
     engines: list[EngineAuthority]
     last_detected_on: str | None
@@ -412,7 +422,7 @@ class Mention(TypedDict):
     finding: NotRequired[Literal["unchanged", "changed", "figures", "gone"] | None]
     excerpt: NotRequired[str | None]
     excerpt_before: NotRequired[str | None]
-    extractor: NotRequired[str | None]
+    extractor: NotRequired[int | None]
     changed_at: NotRequired[str | None]
 
 

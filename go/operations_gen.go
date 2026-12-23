@@ -1,4 +1,4 @@
-// FICHIER GENERE, ne pas editer : `go run ./scripts/generate` le reecrit depuis
+// FICHIER GENERE, ne pas editer : `go run .` dans scripts/generate le reecrit depuis
 // docs/openapi.yaml, la description de l'API que ce SDK parle.
 
 package epovest
@@ -91,7 +91,8 @@ type ListTrackersParams struct {
 // GetResponsesParams: the query parameters of GetResponses. What is left at nil is left out of the
 // request.
 type GetResponsesParams struct {
-	Engine *Engine
+	// Engine: Required.
+	Engine Engine
 	// Q: Keeps the answers whose text carries this wording.
 	Q *string
 	// Question: Keeps the answers to this question.
@@ -200,7 +201,7 @@ func (c *Client) ListCompetitorScans(ctx context.Context, params ListCompetitorS
 // carries the questions it derived for you to read, and the amount it would cost as
 // `estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page is
 // what tells two companies with the same name apart. Three companies or more and the places rank
-// by recurrence, by how many of the basket each one covers.
+// by recurrence, by how many of the basket each one covers. Manager or above.
 //
 // POST /competitor-scans. Scope: write. MCP tool: create_competitor_scan.
 func (c *Client) CreateCompetitorScan(ctx context.Context, body any) (*CreateCompetitorScanResponse, error) {
@@ -226,7 +227,12 @@ func (c *Client) CreateCompetitorScan(ctx context.Context, body any) (*CreateCom
 //
 // GET /competitor-scans/{id}. Scope: read. MCP tool: get_competitor_scan.
 func (c *Client) GetCompetitorScan(ctx context.Context, id string) (*GetCompetitorScanResponse, error) {
-	path := "/competitor-scans/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/competitor-scans/" + idSegment
 	var query url.Values
 
 	out := &GetCompetitorScanResponse{}
@@ -242,11 +248,17 @@ func (c *Client) GetCompetitorScan(ctx context.Context, id string) (*GetCompetit
 // `questions` is the list of the ones to KEEP with the text to ask, an omitted `text` keeping the
 // current one; a question of the scan left out of the list is removed, and `estimated_cost_minor`
 // follows it. `rescan_cadence` set to `weekly` or `monthly` runs the scan again on that cadence,
-// `null` stops it: it states a state, and replays safely both ways.
+// `null` stops it: it states a state, and replays safely both ways. Manager or above for the
+// questions, owner for the cadence.
 //
 // PATCH /competitor-scans/{id}. Scope: write. MCP tool: update_competitor_scan.
 func (c *Client) UpdateCompetitorScan(ctx context.Context, id string, body any) (*UpdateCompetitorScanResponse, error) {
-	path := "/competitor-scans/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/competitor-scans/" + idSegment
 	var query url.Values
 
 	out := &UpdateCompetitorScanResponse{}
@@ -260,11 +272,16 @@ func (c *Client) UpdateCompetitorScan(ctx context.Context, id string, body any) 
 // StartCompetitorScan arms a competitor scan.
 //
 // The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount to
-// the person first. Replaying it answers with the scan already armed.
+// the person first. Replaying it answers with the scan already armed. Owner only.
 //
 // POST /competitor-scans/{id}/start. Scope: write. MCP tool: start_competitor_scan.
 func (c *Client) StartCompetitorScan(ctx context.Context, id string) (*StartCompetitorScanResponse, error) {
-	path := "/competitor-scans/" + url.PathEscape(id) + "/start"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/competitor-scans/" + idSegment + "/start"
 	var query url.Values
 
 	out := &StartCompetitorScanResponse{}
@@ -285,7 +302,12 @@ func (c *Client) StartCompetitorScan(ctx context.Context, id string) (*StartComp
 //
 // PATCH /corroborations/{id}. Scope: write. MCP tool: update_corroboration.
 func (c *Client) UpdateCorroboration(ctx context.Context, id string, body any) (*UpdateCorroborationResponse, error) {
-	path := "/corroborations/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/corroborations/" + idSegment
 	var query url.Values
 
 	out := &UpdateCorroborationResponse{}
@@ -305,7 +327,12 @@ func (c *Client) UpdateCorroboration(ctx context.Context, id string, body any) (
 //
 // POST /corroborations/{id}/archive. Scope: write. MCP tool: archive_corroboration.
 func (c *Client) ArchiveCorroboration(ctx context.Context, id string, body any) (*ArchiveCorroborationResponse, error) {
-	path := "/corroborations/" + url.PathEscape(id) + "/archive"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/corroborations/" + idSegment + "/archive"
 	var query url.Values
 
 	out := &ArchiveCorroborationResponse{}
@@ -327,7 +354,12 @@ func (c *Client) ArchiveCorroboration(ctx context.Context, id string, body any) 
 // POST /corroborations/{id}/convert-to-surface. Scope: write. MCP tool:
 // convert_corroboration_to_surface.
 func (c *Client) ConvertCorroborationToSurface(ctx context.Context, id string) (*ConvertCorroborationToSurfaceResponse, error) {
-	path := "/corroborations/" + url.PathEscape(id) + "/convert-to-surface"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/corroborations/" + idSegment + "/convert-to-surface"
 	var query url.Values
 
 	out := &ConvertCorroborationToSurfaceResponse{}
@@ -348,7 +380,12 @@ func (c *Client) ConvertCorroborationToSurface(ctx context.Context, id string) (
 //
 // POST /corroborations/{id}/verify. Scope: write. MCP tool: verify_corroboration.
 func (c *Client) VerifyCorroboration(ctx context.Context, id string) (*VerifyCorroborationResponse, error) {
-	path := "/corroborations/" + url.PathEscape(id) + "/verify"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/corroborations/" + idSegment + "/verify"
 	var query url.Values
 
 	out := &VerifyCorroborationResponse{}
@@ -411,7 +448,12 @@ func (c *Client) TopupCredits(ctx context.Context, body any) (*TopupCreditsRespo
 //
 // PATCH /logbook/{id}. Scope: write. MCP tool: update_logbook_entry.
 func (c *Client) UpdateLogbookEntry(ctx context.Context, id string, body any) (*UpdateLogbookEntryResponse, error) {
-	path := "/logbook/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/logbook/" + idSegment
 	var query url.Values
 
 	out := &UpdateLogbookEntryResponse{}
@@ -431,7 +473,12 @@ func (c *Client) UpdateLogbookEntry(ctx context.Context, id string, body any) (*
 //
 // DELETE /logbook/{id}. Scope: write. MCP tool: delete_logbook_entry.
 func (c *Client) DeleteLogbookEntry(ctx context.Context, id string) (*DeleteLogbookEntryResponse, error) {
-	path := "/logbook/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/logbook/" + idSegment
 	var query url.Values
 
 	out := &DeleteLogbookEntryResponse{}
@@ -448,7 +495,12 @@ func (c *Client) DeleteLogbookEntry(ctx context.Context, id string) (*DeleteLogb
 //
 // POST /logbook/{id}/restore. Scope: write. MCP tool: restore_logbook_entry.
 func (c *Client) RestoreLogbookEntry(ctx context.Context, id string) (*RestoreLogbookEntryResponse, error) {
-	path := "/logbook/" + url.PathEscape(id) + "/restore"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/logbook/" + idSegment + "/restore"
 	var query url.Values
 
 	out := &RestoreLogbookEntryResponse{}
@@ -505,7 +557,12 @@ func (c *Client) CreateProject(ctx context.Context, body any) (*CreateProjectRes
 //
 // PATCH /projects/{id}. Scope: write. MCP tool: rename_project.
 func (c *Client) RenameProject(ctx context.Context, id string, body any) (*RenameProjectResponse, error) {
-	path := "/projects/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment
 	var query url.Values
 
 	out := &RenameProjectResponse{}
@@ -525,7 +582,12 @@ func (c *Client) RenameProject(ctx context.Context, id string, body any) (*Renam
 //
 // POST /projects/{id}/archive. Scope: write. MCP tool: archive_project.
 func (c *Client) ArchiveProject(ctx context.Context, id string, body any) (*ArchiveProjectResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/archive"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/archive"
 	var query url.Values
 
 	out := &ArchiveProjectResponse{}
@@ -545,7 +607,12 @@ func (c *Client) ArchiveProject(ctx context.Context, id string, body any) (*Arch
 //
 // GET /projects/{id}/canon. Scope: read. MCP tool: get_canon.
 func (c *Client) GetCanon(ctx context.Context, id string) (*GetCanonResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/canon"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/canon"
 	var query url.Values
 
 	out := &GetCanonResponse{}
@@ -565,7 +632,12 @@ func (c *Client) GetCanon(ctx context.Context, id string) (*GetCanonResponse, er
 //
 // PATCH /projects/{id}/canon. Scope: write. MCP tool: update_project_canon.
 func (c *Client) UpdateProjectCanon(ctx context.Context, id string, body any) (*UpdateProjectCanonResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/canon"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/canon"
 	var query url.Values
 
 	out := &UpdateProjectCanonResponse{}
@@ -588,7 +660,12 @@ func (c *Client) UpdateProjectCanon(ctx context.Context, id string, body any) (*
 // GET /projects/{id}/corroboration-candidates. Scope: read. MCP tool:
 // list_corroboration_candidates.
 func (c *Client) ListCorroborationCandidates(ctx context.Context, id string) (*ListCorroborationCandidatesResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/corroboration-candidates"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/corroboration-candidates"
 	var query url.Values
 
 	out := &ListCorroborationCandidatesResponse{}
@@ -601,13 +678,18 @@ func (c *Client) ListCorroborationCandidates(ctx context.Context, id string) (*L
 
 // DismissCorroborationCandidate refuses a candidate by its address.
 //
-// That page is never proposed again for this project. Nothing is created or deleted, and the call
-// is idempotent. Manager or above.
+// That page stops being proposed for this project, and `dismissed` set to `false` lets it be
+// proposed again. Nothing is created or deleted, and both moves are idempotent. Manager or above.
 //
 // POST /projects/{id}/corroboration-candidates/dismiss. Scope: write. MCP tool:
 // dismiss_corroboration_candidate.
 func (c *Client) DismissCorroborationCandidate(ctx context.Context, id string, body any) (*DismissCorroborationCandidateResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/corroboration-candidates/dismiss"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/corroboration-candidates/dismiss"
 	var query url.Values
 
 	out := &DismissCorroborationCandidateResponse{}
@@ -627,7 +709,12 @@ func (c *Client) DismissCorroborationCandidate(ctx context.Context, id string, b
 //
 // GET /projects/{id}/corroborations. Scope: read. MCP tool: list_corroborations.
 func (c *Client) ListCorroborations(ctx context.Context, id string) (*ListCorroborationsResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/corroborations"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/corroborations"
 	var query url.Values
 
 	out := &ListCorroborationsResponse{}
@@ -646,7 +733,12 @@ func (c *Client) ListCorroborations(ctx context.Context, id string) (*ListCorrob
 //
 // POST /projects/{id}/corroborations. Scope: write. MCP tool: create_corroboration.
 func (c *Client) CreateCorroboration(ctx context.Context, id string, body any) (*CreateCorroborationResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/corroborations"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/corroborations"
 	var query url.Values
 
 	out := &CreateCorroborationResponse{}
@@ -665,7 +757,12 @@ func (c *Client) CreateCorroboration(ctx context.Context, id string, body any) (
 //
 // POST /projects/{id}/corroborations/monitoring. Scope: write.
 func (c *Client) SetRegistryMonitoring(ctx context.Context, id string, body any) (*SetRegistryMonitoringResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/corroborations/monitoring"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/corroborations/monitoring"
 	var query url.Values
 
 	out := &SetRegistryMonitoringResponse{}
@@ -685,7 +782,12 @@ func (c *Client) SetRegistryMonitoring(ctx context.Context, id string, body any)
 //
 // GET /projects/{id}/link-targets. Scope: read. MCP tool: get_link_targets.
 func (c *Client) GetLinkTargets(ctx context.Context, id string) (*GetLinkTargetsResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/link-targets"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/link-targets"
 	var query url.Values
 
 	out := &GetLinkTargetsResponse{}
@@ -706,7 +808,12 @@ func (c *Client) GetLinkTargets(ctx context.Context, id string) (*GetLinkTargets
 //
 // PUT /projects/{id}/link-targets. Scope: write. MCP tool: set_link_targets.
 func (c *Client) SetLinkTargets(ctx context.Context, id string, body any) (*SetLinkTargetsResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/link-targets"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/link-targets"
 	var query url.Values
 
 	out := &SetLinkTargetsResponse{}
@@ -727,7 +834,12 @@ func (c *Client) SetLinkTargets(ctx context.Context, id string, body any) (*SetL
 //
 // GET /projects/{id}/logbook. Scope: read. MCP tool: get_logbook.
 func (c *Client) GetLogbook(ctx context.Context, id string, params GetLogbookParams) (*GetLogbookResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/logbook"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/logbook"
 	query := Query(map[string]any{
 		"source":   params.Source,
 		"category": params.Category,
@@ -748,12 +860,18 @@ func (c *Client) GetLogbook(ctx context.Context, id string, params GetLogbookPar
 // `occurred_at` is the date the action HAPPENED, past dates welcome: when the person says
 // "yesterday" or "last week", compute that date and pass it. The call is idempotent on `(project,
 // quest_id, label, occurred_at)`: send it again and you get the entry already recorded, with `200`
-// instead of `201`. When the twin is one that had been taken out, it comes back rather than being
+// instead of `201`. Without `occurred_at`, the same label sent again within ten minutes is read as
+// that same retry. When the twin is one that had been taken out, it comes back rather than being
 // written a second time, and `restored` is `true` in the answer.
 //
 // POST /projects/{id}/logbook. Scope: write. MCP tool: create_logbook_entry.
 func (c *Client) CreateLogbookEntry(ctx context.Context, id string, body any) (*CreateLogbookEntryResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/logbook"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/logbook"
 	var query url.Values
 
 	out := &CreateLogbookEntryResponse{}
@@ -771,7 +889,12 @@ func (c *Client) CreateLogbookEntry(ctx context.Context, id string, body any) (*
 //
 // GET /projects/{id}/surfaces. Scope: read. MCP tool: list_surfaces.
 func (c *Client) ListSurfaces(ctx context.Context, id string, params ListSurfacesParams) (*ListSurfacesResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/surfaces"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/surfaces"
 	query := Query(map[string]any{
 		"sort":    params.Sort,
 		"deleted": params.Deleted,
@@ -793,7 +916,12 @@ func (c *Client) ListSurfaces(ctx context.Context, id string, params ListSurface
 //
 // POST /projects/{id}/surfaces. Scope: write. MCP tool: create_surface.
 func (c *Client) CreateSurface(ctx context.Context, id string, body any) (*CreateSurfaceResponse, error) {
-	path := "/projects/" + url.PathEscape(id) + "/surfaces"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/projects/" + idSegment + "/surfaces"
 	var query url.Values
 
 	out := &CreateSurfaceResponse{}
@@ -856,7 +984,12 @@ func (c *Client) CreateQuest(ctx context.Context, body any) (*CreateQuestRespons
 //
 // PATCH /quests/{id}. Scope: write. MCP tool: update_quest.
 func (c *Client) UpdateQuest(ctx context.Context, id string, body any) (*UpdateQuestResponse, error) {
-	path := "/quests/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/quests/" + idSegment
 	var query url.Values
 
 	out := &UpdateQuestResponse{}
@@ -873,7 +1006,12 @@ func (c *Client) UpdateQuest(ctx context.Context, id string, body any) (*UpdateQ
 //
 // POST /quests/{id}/complete. Scope: write. MCP tool: complete_quest.
 func (c *Client) CompleteQuest(ctx context.Context, id string) (*CompleteQuestResponse, error) {
-	path := "/quests/" + url.PathEscape(id) + "/complete"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/quests/" + idSegment + "/complete"
 	var query url.Values
 
 	out := &CompleteQuestResponse{}
@@ -890,7 +1028,12 @@ func (c *Client) CompleteQuest(ctx context.Context, id string) (*CompleteQuestRe
 //
 // POST /quests/{id}/dismiss. Scope: write. MCP tool: dismiss_quest.
 func (c *Client) DismissQuest(ctx context.Context, id string) (*DismissQuestResponse, error) {
-	path := "/quests/" + url.PathEscape(id) + "/dismiss"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/quests/" + idSegment + "/dismiss"
 	var query url.Values
 
 	out := &DismissQuestResponse{}
@@ -908,7 +1051,12 @@ func (c *Client) DismissQuest(ctx context.Context, id string) (*DismissQuestResp
 //
 // POST /quests/{id}/reopen. Scope: write. MCP tool: reopen_quest.
 func (c *Client) ReopenQuest(ctx context.Context, id string) (*ReopenQuestResponse, error) {
-	path := "/quests/" + url.PathEscape(id) + "/reopen"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/quests/" + idSegment + "/reopen"
 	var query url.Values
 
 	out := &ReopenQuestResponse{}
@@ -954,7 +1102,12 @@ func (c *Client) ListSources(ctx context.Context, params ListSourcesParams) (*Li
 //
 // GET /sources/{id}. Scope: read. MCP tool: get_source.
 func (c *Client) GetSource(ctx context.Context, id string) (*GetSourceResponse, error) {
-	path := "/sources/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/sources/" + idSegment
 	var query url.Values
 
 	out := &GetSourceResponse{}
@@ -975,7 +1128,12 @@ func (c *Client) GetSource(ctx context.Context, id string) (*GetSourceResponse, 
 //
 // GET /sources/{id}/channels. Scope: read. MCP tool: list_source_channels.
 func (c *Client) ListSourceChannels(ctx context.Context, id string, params ListSourceChannelsParams) (*ListSourceChannelsResponse, error) {
-	path := "/sources/" + url.PathEscape(id) + "/channels"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/sources/" + idSegment + "/channels"
 	query := Query(map[string]any{
 		"project_id": params.ProjectID,
 	})
@@ -1033,7 +1191,12 @@ func (c *Client) ListSupportThreads(ctx context.Context) (*ListSupportThreadsRes
 //
 // GET /support/threads/{id}. Scope: read. MCP tool: get_support_thread.
 func (c *Client) GetSupportThread(ctx context.Context, id string) (*GetSupportThreadResponse, error) {
-	path := "/support/threads/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/support/threads/" + idSegment
 	var query url.Values
 
 	out := &GetSupportThreadResponse{}
@@ -1054,7 +1217,12 @@ func (c *Client) GetSupportThread(ctx context.Context, id string) (*GetSupportTh
 //
 // PATCH /surfaces/{id}. Scope: write. MCP tool: update_surface.
 func (c *Client) UpdateSurface(ctx context.Context, id string, body any) (*UpdateSurfaceResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment
 	var query url.Values
 
 	out := &UpdateSurfaceResponse{}
@@ -1074,7 +1242,12 @@ func (c *Client) UpdateSurface(ctx context.Context, id string, body any) (*Updat
 //
 // DELETE /surfaces/{id}. Scope: write. MCP tool: delete_surface.
 func (c *Client) DeleteSurface(ctx context.Context, id string) (*DeleteSurfaceResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment
 	var query url.Values
 
 	out := &DeleteSurfaceResponse{}
@@ -1097,7 +1270,12 @@ func (c *Client) DeleteSurface(ctx context.Context, id string) (*DeleteSurfaceRe
 //
 // PATCH /surfaces/{id}/checklist. Scope: write. MCP tool: tick_surface_checklist.
 func (c *Client) TickSurfaceChecklist(ctx context.Context, id string, body any) (*TickSurfaceChecklistResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/checklist"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/checklist"
 	var query url.Values
 
 	out := &TickSurfaceChecklistResponse{}
@@ -1119,7 +1297,12 @@ func (c *Client) TickSurfaceChecklist(ctx context.Context, id string, body any) 
 //
 // POST /surfaces/{id}/checks. Scope: write. MCP tool: add_surface_check.
 func (c *Client) AddSurfaceCheck(ctx context.Context, id string, body any) (*AddSurfaceCheckResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/checks"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/checks"
 	var query url.Values
 
 	out := &AddSurfaceCheckResponse{}
@@ -1137,7 +1320,17 @@ func (c *Client) AddSurfaceCheck(ctx context.Context, id string, body any) (*Add
 //
 // PATCH /surfaces/{id}/checks/{key}. Scope: write. MCP tool: update_surface_check.
 func (c *Client) UpdateSurfaceCheck(ctx context.Context, id string, key string, body any) (*UpdateSurfaceCheckResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/checks/" + url.PathEscape(key)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	keySegment, err := segment("key", key)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/checks/" + keySegment
 	var query url.Values
 
 	out := &UpdateSurfaceCheckResponse{}
@@ -1155,7 +1348,17 @@ func (c *Client) UpdateSurfaceCheck(ctx context.Context, id string, key string, 
 //
 // DELETE /surfaces/{id}/checks/{key}. Scope: write. MCP tool: delete_surface_check.
 func (c *Client) DeleteSurfaceCheck(ctx context.Context, id string, key string) (*DeleteSurfaceCheckResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/checks/" + url.PathEscape(key)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	keySegment, err := segment("key", key)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/checks/" + keySegment
 	var query url.Values
 
 	out := &DeleteSurfaceCheckResponse{}
@@ -1172,7 +1375,17 @@ func (c *Client) DeleteSurfaceCheck(ctx context.Context, id string, key string) 
 //
 // POST /surfaces/{id}/checks/{key}/restore. Scope: write. MCP tool: restore_surface_check.
 func (c *Client) RestoreSurfaceCheck(ctx context.Context, id string, key string) (*RestoreSurfaceCheckResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/checks/" + url.PathEscape(key) + "/restore"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	keySegment, err := segment("key", key)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/checks/" + keySegment + "/restore"
 	var query url.Values
 
 	out := &RestoreSurfaceCheckResponse{}
@@ -1194,7 +1407,12 @@ func (c *Client) RestoreSurfaceCheck(ctx context.Context, id string, key string)
 // POST /surfaces/{id}/convert-to-corroboration. Scope: write. MCP tool:
 // convert_surface_to_corroboration.
 func (c *Client) ConvertSurfaceToCorroboration(ctx context.Context, id string) (*ConvertSurfaceToCorroborationResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/convert-to-corroboration"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/convert-to-corroboration"
 	var query url.Values
 
 	out := &ConvertSurfaceToCorroborationResponse{}
@@ -1211,7 +1429,12 @@ func (c *Client) ConvertSurfaceToCorroboration(ctx context.Context, id string) (
 //
 // POST /surfaces/{id}/restore. Scope: write. MCP tool: restore_surface.
 func (c *Client) RestoreSurface(ctx context.Context, id string) (*RestoreSurfaceResponse, error) {
-	path := "/surfaces/" + url.PathEscape(id) + "/restore"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/surfaces/" + idSegment + "/restore"
 	var query url.Values
 
 	out := &RestoreSurfaceResponse{}
@@ -1270,7 +1493,12 @@ func (c *Client) CreateTracker(ctx context.Context, body any) (*CreateTrackerRes
 //
 // GET /trackers/{id}. Scope: read.
 func (c *Client) GetTracker(ctx context.Context, id string) (*GetTrackerResponse, error) {
-	path := "/trackers/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment
 	var query url.Values
 
 	out := &GetTrackerResponse{}
@@ -1284,14 +1512,31 @@ func (c *Client) GetTracker(ctx context.Context, id string) (*GetTrackerResponse
 // UpdateTracker updates the configuration of a tracker.
 //
 // Takes the same fields as the creation, all optional: only the fields you send change, and a sent
-// list replaces the previous one entirely. Keywords, analysts and the title apply in place.
-// Changing the prompts, engines, frequency or resolution of a tracker that has measured creates a
-// new version: the score series continues across versions, and the response carries the new
-// tracker with its new id, next to `version_created`. Manager or above.
+// list replaces the previous one entirely: to add a keyword, send the whole list with the new one
+// in it. A keyword or an analyst left out stops being tracked, and sending it again brings it back
+// with its history. Keywords, analysts and the title apply in place. Changing the prompts,
+// engines, frequency or resolution of a version that HAS measured creates a new version: the score
+// series continues across versions, and the response carries the new tracker with its new id, next
+// to `version_created`. A version that has not measured yet is amended in place and keeps its id,
+// so `version_created` is `false`.
+//
+// On a tracker that is measuring, a new version takes its own survey of the current period within
+// the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the future
+// makes it wait: name the amount to the person first.
+//
+// A paused tracker takes all of it, the collection settings included. The call writes the
+// configuration and nothing else: no survey runs, no credit is reserved, the tracker stays paused
+// with its `pause_reason`, and what you set takes effect at the next `POST /trackers/{id}/start`.
+// A version created this way is born paused as well. Manager or above.
 //
 // PATCH /trackers/{id}. Scope: write. MCP tool: update_tracker.
 func (c *Client) UpdateTracker(ctx context.Context, id string, body any) (*UpdateTrackerResponse, error) {
-	path := "/trackers/" + url.PathEscape(id)
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment
 	var query url.Values
 
 	out := &UpdateTrackerResponse{}
@@ -1311,7 +1556,12 @@ func (c *Client) UpdateTracker(ctx context.Context, id string, body any) (*Updat
 //
 // POST /trackers/{id}/archive. Scope: write. MCP tool: archive_tracker.
 func (c *Client) ArchiveTracker(ctx context.Context, id string, body any) (*ArchiveTrackerResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/archive"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/archive"
 	var query url.Values
 
 	out := &ArchiveTrackerResponse{}
@@ -1330,7 +1580,12 @@ func (c *Client) ArchiveTracker(ctx context.Context, id string, body any) (*Arch
 //
 // GET /trackers/{id}/discoveries. Scope: read. MCP tool: list_keyword_discoveries.
 func (c *Client) ListKeywordDiscoveries(ctx context.Context, id string) (*ListKeywordDiscoveriesResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/discoveries"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/discoveries"
 	var query url.Values
 
 	out := &ListKeywordDiscoveriesResponse{}
@@ -1350,7 +1605,12 @@ func (c *Client) ListKeywordDiscoveries(ctx context.Context, id string) (*ListKe
 //
 // POST /trackers/{id}/discoveries/accept. Scope: write. MCP tool: accept_keyword_discovery.
 func (c *Client) AcceptKeywordDiscovery(ctx context.Context, id string, body any) (*AcceptKeywordDiscoveryResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/discoveries/accept"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/discoveries/accept"
 	var query url.Values
 
 	out := &AcceptKeywordDiscoveryResponse{}
@@ -1368,7 +1628,12 @@ func (c *Client) AcceptKeywordDiscovery(ctx context.Context, id string, body any
 //
 // POST /trackers/{id}/discoveries/dismiss. Scope: write. MCP tool: dismiss_keyword_discovery.
 func (c *Client) DismissKeywordDiscovery(ctx context.Context, id string, body any) (*DismissKeywordDiscoveryResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/discoveries/dismiss"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/discoveries/dismiss"
 	var query url.Values
 
 	out := &DismissKeywordDiscoveryResponse{}
@@ -1386,7 +1651,12 @@ func (c *Client) DismissKeywordDiscovery(ctx context.Context, id string, body an
 //
 // POST /trackers/{id}/discoveries/restore. Scope: write. MCP tool: restore_keyword_discovery.
 func (c *Client) RestoreKeywordDiscovery(ctx context.Context, id string, body any) (*RestoreKeywordDiscoveryResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/discoveries/restore"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/discoveries/restore"
 	var query url.Values
 
 	out := &RestoreKeywordDiscoveryResponse{}
@@ -1404,7 +1674,12 @@ func (c *Client) RestoreKeywordDiscovery(ctx context.Context, id string, body an
 //
 // POST /trackers/{id}/pause. Scope: write. MCP tool: pause_tracker.
 func (c *Client) PauseTracker(ctx context.Context, id string) (*PauseTrackerResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/pause"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/pause"
 	var query url.Values
 
 	out := &PauseTrackerResponse{}
@@ -1424,7 +1699,12 @@ func (c *Client) PauseTracker(ctx context.Context, id string) (*PauseTrackerResp
 //
 // GET /trackers/{id}/responses. Scope: read. MCP tool: get_responses.
 func (c *Client) GetResponses(ctx context.Context, id string, params GetResponsesParams) (*GetResponsesResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/responses"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/responses"
 	query := Query(map[string]any{
 		"engine":   params.Engine,
 		"q":        params.Q,
@@ -1450,7 +1730,12 @@ func (c *Client) GetResponses(ctx context.Context, id string, params GetResponse
 //
 // GET /trackers/{id}/scores. Scope: read. MCP tool: get_results.
 func (c *Client) GetResults(ctx context.Context, id string, params GetResultsParams) (*GetResultsResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/scores"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/scores"
 	query := Query(map[string]any{
 		"analyst": params.Analyst,
 		"engine":  params.Engine,
@@ -1467,12 +1752,19 @@ func (c *Client) GetResults(ctx context.Context, id string, params GetResultsPar
 // StartTracker starts or restart the measurement.
 //
 // Starts the measurement against the credit balance, and its first survey runs there and then,
-// whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it on
-// a tracker already measuring answers with that tracker. Owner only.
+// whatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,
+// nothing runs until that moment, and that holds for a date chosen while the tracker was paused.
+// Restarting a paused tracker picks its schedule back up, at whatever configuration it carries
+// now. Replaying it on a tracker already measuring answers with that tracker. Owner only.
 //
 // POST /trackers/{id}/start. Scope: write. MCP tool: start_tracker.
 func (c *Client) StartTracker(ctx context.Context, id string) (*StartTrackerResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/start"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/start"
 	var query url.Values
 
 	out := &StartTrackerResponse{}
@@ -1494,7 +1786,12 @@ func (c *Client) StartTracker(ctx context.Context, id string) (*StartTrackerResp
 //
 // POST /trackers/{id}/survey. Scope: write. MCP tool: survey_now.
 func (c *Client) SurveyNow(ctx context.Context, id string) (*SurveyNowResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/survey"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/survey"
 	var query url.Values
 
 	out := &SurveyNowResponse{}
@@ -1513,7 +1810,12 @@ func (c *Client) SurveyNow(ctx context.Context, id string) (*SurveyNowResponse, 
 //
 // GET /trackers/{id}/surveys. Scope: read.
 func (c *Client) ListSurveys(ctx context.Context, id string) (*ListSurveysResponse, error) {
-	path := "/trackers/" + url.PathEscape(id) + "/surveys"
+	idSegment, err := segment("id", id)
+	if err != nil {
+		return nil, err
+	}
+
+	path := "/trackers/" + idSegment + "/surveys"
 	var query url.Values
 
 	out := &ListSurveysResponse{}

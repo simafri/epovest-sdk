@@ -52,6 +52,22 @@ $epovest->updateSurface($surfaceId, body: ['languages' => ['en', 'pt-br']]);
 The parameters keep the names the API gives them, `per_page` and not `perPage`: one thing, one name,
 whichever surface you read.
 
+## Your own HTTP client
+
+The client you pass carries the timeout, the proxy and the instrumentation. Give it a timeout, since
+Guzzle waits as long as it takes when none is set:
+
+```php
+$epovest = new Client(
+    apiKey: getenv('EPOVEST_API_KEY'),
+    maxRetries: 2,
+    headers: ['User-Agent' => 'acme-reporting/2.1'],
+    httpClient: new \GuzzleHttp\Client(['timeout' => 30]),
+);
+```
+
+The key opens your account: keep it on your server, in an environment variable or a secret store.
+
 ## Pagination
 
 `GET /sources`, `GET /trackers/{id}/responses` and `GET /usage` are paginated, and `page` is
@@ -76,12 +92,15 @@ The slug is `errorCode` and not `code`, which the other Epovest SDKs call it: `$
 integer on every `Throwable`, and PHP forbids redeclaring it. `getCode()` therefore answers the HTTP
 status, like `$error->status`.
 
-A request that never reached Epovest throws an `Epovest\ConnectionException`.
+A request that got no whole answer from Epovest throws an `Epovest\ConnectionException`. An answer
+that is not the JSON the API speaks, the sign-in page of a proxy for instance, throws an
+`ApiException` whose `errorCode` is `invalid_response`.
 
 **Retries.** A `429 rate_limited` is sent again whatever the verb, after the wait the `Retry-After`
 header names: the budget refuses the call before it runs. A network failure or a `5xx` is sent again
 on reads alone, so a write that may have landed is yours to replay, when you decide it should be.
-`maxRetries` sets how many times, and `0` turns it off.
+When the header asks for more than 60 seconds, the refusal is thrown at once, and `retryAfter` says how
+long to wait. `maxRetries` sets how many times, and `0` turns it off.
 
 ## Working on this package
 

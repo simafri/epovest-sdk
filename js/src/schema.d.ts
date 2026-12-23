@@ -52,10 +52,23 @@ export interface paths {
         /**
          * Update the configuration of a tracker
          * @description Takes the same fields as the creation, all optional: only the fields you send change, and a
-         *     sent list replaces the previous one entirely. Keywords, analysts and the title apply in
-         *     place. Changing the prompts, engines, frequency or resolution of a tracker that has measured
-         *     creates a new version: the score series continues across versions, and the response carries
-         *     the new tracker with its new id, next to `version_created`. Manager or above.
+         *     sent list replaces the previous one entirely: to add a keyword, send the whole list with the
+         *     new one in it. A keyword or an analyst left out stops being tracked, and sending it again
+         *     brings it back with its history. Keywords, analysts and the title apply in place. Changing
+         *     the prompts, engines, frequency or resolution of a version that HAS measured creates a new
+         *     version: the score series continues across versions, and the response carries the new
+         *     tracker with its new id, next to `version_created`. A version that has not measured yet is
+         *     amended in place and keeps its id, so `version_created` is `false`.
+         *
+         *     On a tracker that is measuring, a new version takes its own survey of the current period
+         *     within the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the
+         *     future makes it wait: name the amount to the person first.
+         *
+         *     A paused tracker takes all of it, the collection settings included. The call writes the
+         *     configuration and nothing else: no survey runs, no credit is reserved, the tracker stays
+         *     paused with its `pause_reason`, and what you set takes effect at the next
+         *     `POST /trackers/{id}/start`. A version created this way is born paused as well. Manager or
+         *     above.
          */
         patch: operations["updateTracker"];
         trace?: never;
@@ -75,8 +88,10 @@ export interface paths {
         /**
          * Start or restart the measurement
          * @description Starts the measurement against the credit balance, and its first survey runs there and then,
-         *     whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
-         *     on a tracker already measuring answers with that tracker. Owner only.
+         *     whatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,
+         *     nothing runs until that moment, and that holds for a date chosen while the tracker was paused.
+         *     Restarting a paused tracker picks its schedule back up, at whatever configuration it carries
+         *     now. Replaying it on a tracker already measuring answers with that tracker. Owner only.
          */
         post: operations["startTracker"];
         delete?: never;
@@ -927,8 +942,9 @@ export interface paths {
         put?: never;
         /**
          * Refuse a candidate by its address
-         * @description That page is never proposed again for this project. Nothing is created or deleted, and the
-         *     call is idempotent. Manager or above.
+         * @description That page stops being proposed for this project, and `dismissed` set to `false` lets it be
+         *     proposed again. Nothing is created or deleted, and both moves are idempotent. Manager or
+         *     above.
          */
         post: operations["dismissCorroborationCandidate"];
         delete?: never;
@@ -962,7 +978,8 @@ export interface paths {
          * @description `occurred_at` is the date the action HAPPENED, past dates welcome: when the person says
          *     "yesterday" or "last week", compute that date and pass it. The call is idempotent on
          *     `(project, quest_id, label, occurred_at)`: send it again and you get the entry already
-         *     recorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes
+         *     recorded, with `200` instead of `201`. Without `occurred_at`, the same label sent again within
+         *     ten minutes is read as that same retry. When the twin is one that had been taken out, it comes
          *     back rather than being written a second time, and `restored` is `true` in the answer.
          */
         post: operations["createLogbookEntry"];
@@ -1173,7 +1190,7 @@ export interface paths {
          *     carries the questions it derived for you to read, and the amount it would cost as
          *     `estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page
          *     is what tells two companies with the same name apart. Three companies or more and the places
-         *     rank by recurrence, by how many of the basket each one covers.
+         *     rank by recurrence, by how many of the basket each one covers. Manager or above.
          */
         post: operations["createCompetitorScan"];
         delete?: never;
@@ -1213,6 +1230,7 @@ export interface paths {
          *     the current one; a question of the scan left out of the list is removed, and
          *     `estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the
          *     scan again on that cadence, `null` stops it: it states a state, and replays safely both ways.
+         *     Manager or above for the questions, owner for the cadence.
          */
         patch: operations["updateCompetitorScan"];
         trace?: never;
@@ -1232,7 +1250,7 @@ export interface paths {
         /**
          * Arm a competitor scan
          * @description The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount
-         *     to the person first. Replaying it answers with the scan already armed.
+         *     to the person first. Replaying it answers with the scan already armed. Owner only.
          */
         post: operations["startCompetitorScan"];
         delete?: never;
@@ -1510,7 +1528,7 @@ export interface components {
         /** @description The STATE you want. Omitted, it files away; both moves answer the same when replayed. */
         ArchiveState: {
             /** @default true */
-            archived: boolean;
+            archived?: boolean;
         };
         /**
          * @description The AI assistants the questions are asked to.
@@ -1661,9 +1679,11 @@ export interface components {
             activated_at: string | null;
             /**
              * Format: date-time
-             * @description When the next survey runs. A past instant means within the hour; null when nothing is
-             *     scheduled, which is a paused tracker, a draft whose first survey runs at start, or an
-             *     `on_demand` tracker, whose next survey is a call rather than a date.
+             * @description When the next survey runs. A past instant means within the hour; null when there is no
+             *     date to give, which is a tracker whose measurement is stopped and which carries no chosen
+             *     date, one whose first survey runs at start, a retired version, or an `on_demand` tracker,
+             *     whose next survey is a call rather than a date. A PAUSED tracker with a date set for
+             *     later carries it: that is when the measurement comes back once it is started.
              */
             next_survey_at: string | null;
             pause_reason: components["schemas"]["PauseReason"];
@@ -1694,18 +1714,52 @@ export interface components {
              */
             discovery?: boolean;
             /** @default true */
-            notify_on_survey: boolean;
+            notify_on_survey?: boolean;
             /**
              * @description When the first survey runs, ISO 8601 with a date AND a time (`2026-08-01T09:00`), strictly
-             *     in the future, read as UTC without an offset. Omitted, the first survey runs at start. It
-             *     goes with a frequency that has a pace: sent alongside `on_demand` it answers `422`, and
-             *     `POST /trackers/{id}/survey` is the move it was reaching for.
+             *     in the future, read as UTC without an offset. Omitted, the first survey runs at start.
+             *     Sent on a PAUSED tracker it is kept and read back like anywhere else, and it is what makes
+             *     the next start wait instead of surveying right away. It goes with a frequency that has a
+             *     pace: sent alongside `on_demand` it answers `422`, and `POST /trackers/{id}/survey` is the
+             *     move it was reaching for.
              */
             next_survey_at?: string;
             /** @description The UUID of a project of the account, or `default` for none. Omitted, the tracker files under Default. */
             project_id?: string;
         };
-        TrackerUpdate: components["schemas"]["TrackerCreate"] & Record<string, never>;
+        /** @description Every field of the creation, all optional; a sent list replaces the previous one entirely. */
+        TrackerUpdate: {
+            /** @description Display name. */
+            title?: string;
+            /** @description The questions asked to the engines at every survey, phrased as a customer would ask them. */
+            prompts?: string[];
+            engines?: components["schemas"]["Engine"][];
+            frequency?: components["schemas"]["SurveyFrequency"];
+            resolution?: components["schemas"]["SurveyResolution"];
+            /** @description Names to detect in the answers, as `"Name"` or `{"keyword": "Name", "favorite": true}`. */
+            keywords?: (string | components["schemas"]["Keyword"])[];
+            analysts?: components["schemas"]["AnalystType"][];
+            /** @description The instruction of the `custom_prompt` analyst; it comes with it. */
+            custom_prompt?: string;
+            /**
+             * @description Suggests new keywords spotted in the answers. It works from keywords, so send
+             *     `keywords[]` alongside, and check `discovery` in the answer.
+             */
+            discovery?: boolean;
+            /** @default true */
+            notify_on_survey?: boolean;
+            /**
+             * @description When the first survey runs, ISO 8601 with a date AND a time (`2026-08-01T09:00`), strictly
+             *     in the future, read as UTC without an offset. Omitted, the first survey runs at start.
+             *     Sent on a PAUSED tracker it is kept and read back like anywhere else, and it is what makes
+             *     the next start wait instead of surveying right away. It goes with a frequency that has a
+             *     pace: sent alongside `on_demand` it answers `422`, and `POST /trackers/{id}/survey` is the
+             *     move it was reaching for.
+             */
+            next_survey_at?: string;
+            /** @description The UUID of a project of the account, or `default` for none. Omitted, the tracker files under Default. */
+            project_id?: string;
+        };
         Survey: {
             /** Format: uuid */
             id: string;
@@ -1802,9 +1856,10 @@ export interface components {
          *     you never have to guess which half took. The answer echoes the shape you sent.
          */
         DomainOrDomains: {
-            domain?: string;
-            domains?: string[];
-        } & (unknown | unknown);
+            domain: string;
+        } | {
+            domains: string[];
+        };
         /**
          * @description The brand identity sheet: the text every publication reuses as is, so all mentions tell the
          *     same entity. It lives in ONE language per project, its canonical language, and the facts are
@@ -1902,12 +1957,13 @@ export interface components {
             free: string[];
         };
         /**
-         * @description A verified cell carries `{state, canon_version, fresh, at, by}`, a set-aside one
-         *     `{state, reason, at, by}`.
+         * @description A verified cell carries `{state, kind, canon_version, fresh, at, by}`, a set-aside one
+         *     `{state, kind, reason, at, by}`.
          */
         ChecklistCell: {
             /** @enum {string} */
             state?: "verified" | "dismissed";
+            kind?: components["schemas"]["ChecklistItemKind"];
             /** @description The canon version whose wording the verification restated. */
             canon_version?: number | null;
             /** @description Whether the verification still holds at the current wording. */
@@ -1970,8 +2026,11 @@ export interface components {
          *     on the map of this account, which grows as you measure more.
          */
         DomainAuthority: {
-            /** @description The registrable domain read from the address by the same normalisation as the map. */
-            domain: string;
+            /**
+             * @description The registrable domain read from the address by the same normalisation as the map; `null`
+             *     when the address carries none.
+             */
+            domain: string | null;
             /** Format: uuid */
             source_id: string | null;
             engines: components["schemas"]["EngineAuthority"][];
@@ -2086,7 +2145,8 @@ export interface components {
                  *     moved without reading the whole page again.
                  */
                 excerpt_before?: string | null;
-                extractor?: string | null;
+                /** @description The version of the extraction that produced the excerpt. */
+                extractor?: number | null;
                 /** Format: date-time */
                 changed_at?: string | null;
             };
@@ -2733,7 +2793,7 @@ export interface components {
             };
         };
         /**
-         * @description `insufficient_credits`: the balance does not cover one survey. The answer carries
+         * @description `insufficient_credits`: the balance does not cover it. The answer carries
          *     `cost_per_survey_minor` and `available_minor`, so you can name the shortfall to the person,
          *     and `top_up_url`, the page where they add credit: hand it to them.
          */
@@ -2923,10 +2983,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["InsufficientScope"];
             404: components["responses"]["NotFound"];
-            /**
-             * @description `not_editable`: a retired version is revision history, or a paused tracker was asked for
-             *     an edit that would create a version. The message says which one it is.
-             */
+            /** @description `not_editable`: a retired version is revision history and takes nothing. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2969,7 +3026,8 @@ export interface operations {
             /**
              * @description `tracker_archived`: bring it back first with `POST /trackers/{id}/archive` and
              *     `{"archived": false}`. `not_startable`: a retired version never restarts, work on the
-             *     current version instead.
+             *     current version instead. `account_closing`: the account is scheduled for deletion, its
+             *     owner restores it in the app first.
              */
             409: {
                 headers: {
@@ -3024,7 +3082,7 @@ export interface operations {
             /**
              * @description The refusal names the move that unblocks: `tracker_not_active` (start it first),
              *     `tracker_archived` (bring it back first), `already_starting` (another call is starting
-             *     one right now, nothing spent).
+             *     one right now, nothing spent), `account_closing` (the account is scheduled for deletion).
              */
             409: {
                 headers: {
@@ -4609,6 +4667,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         candidates: components["schemas"]["CorroborationCandidate"][];
+                        /** @description The addresses refused so far, in lowercase and without a trailing slash. */
+                        dismissed: string[];
                         surveys_scanned: number;
                     };
                 };
@@ -4637,25 +4697,31 @@ export interface operations {
                      * @description The address of the candidate, exactly as listed.
                      */
                     url: string;
+                    /**
+                     * @description The STATE you want. Omitted, the page is refused; `false` lets it be proposed again.
+                     * @default true
+                     */
+                    dismissed?: boolean;
                 };
             };
         };
         responses: {
-            /** @description The address now refused. */
+            /** @description The address, under `dismissed` once refused, under `restored` once proposable again. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        dismissed: string;
+                        dismissed?: string;
+                        restored?: string;
                     };
                 };
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["InsufficientScope"];
             404: components["responses"]["NotFound"];
-            /** @description `invalid_corroboration`: `url` is required. */
+            /** @description `invalid_corroboration`: `url` is required, and `dismissed` is a boolean. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5158,7 +5224,7 @@ export interface operations {
                     title?: string;
                     /** @description The engine the questions are asked to. Omitted, `chatgpt`. */
                     engine?: components["schemas"]["Engine"];
-                    /** @description The language the questions are asked in. Omitted, the canonical language of the project, or `en`. */
+                    /** @description The language the questions are asked in, one of those they are written in. Omitted, the canonical language of the project when it is one of them, or `en`. */
                     language?: string;
                     country?: string | null;
                     /** @description What qualifies each company in the questions. */
@@ -5187,7 +5253,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["InsufficientScope"];
             404: components["responses"]["NotFound"];
-            /** @description `invalid_project`, `invalid_engine`, `invalid_template` or `invalid_competitor_scan`. */
+            /** @description `invalid_project`, `invalid_engine`, `invalid_template`, `invalid_language` or `invalid_competitor_scan`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5266,8 +5332,8 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /**
              * @description `already_launched` (a measured scan keeps its questions: prepare another one to ask
-             *     something else) or `scan_not_armed` (arm the scan first, the cadence follows the first
-             *     check).
+             *     something else), `scan_not_armed` (arm the scan first, the cadence follows the first
+             *     check) or `account_closing` (the account is scheduled for deletion).
              */
             409: {
                 headers: {
@@ -5277,7 +5343,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `invalid_questions`, `unknown_question`, `no_question` or `invalid_cadence`. */
+            /** @description `invalid_questions`, `unknown_question`, `duplicate_question`, `question_too_long`, `no_question` or `invalid_cadence`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5311,21 +5377,10 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            /**
-             * @description `insufficient_credits`: the prepaid balance does not cover this scan. Top up, then arm it
-             *     again.
-             */
-            402: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
+            402: components["responses"]["InsufficientCredits"];
             403: components["responses"]["InsufficientScope"];
             404: components["responses"]["NotFound"];
-            /** @description `no_question`, `no_engine_available` or `already_starting`. Nothing was charged. */
+            /** @description `no_question`, `no_engine_available`, `already_starting` or `account_closing`. Nothing was charged. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5640,7 +5695,8 @@ export interface operations {
             };
             /**
              * @description `below_min_topup`: the amount is under the floor, given back as `min_topup` and
-             *     `min_topup_minor`.
+             *     `min_topup_minor`. `above_max_topup`: it is over the most one payment takes, given back
+             *     as `max_topup` and `max_topup_minor`.
              */
             422: {
                 headers: {

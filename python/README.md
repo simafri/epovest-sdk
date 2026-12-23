@@ -71,10 +71,12 @@ Every call carries an API key of your account. The owner creates one in the app,
 Scopes are chosen at creation: `read`, which every key has, and `write`, for creating and changing
 things. Each method names the scope it takes in its docstring.
 
+The key opens your account: keep it on your server, in an environment variable or a secret store.
+
 ```python
 epovest = Epovest(
     api_key=os.environ["EPOVEST_API_KEY"],
-    timeout=30.0,
+    timeout=30.0,  # seconds of silence, connecting or between two pieces of the answer
     max_retries=2,
     headers={"User-Agent": "acme-reporting/2.1"},
 )
@@ -153,13 +155,15 @@ except EpovestError as error:
     raise
 ```
 
-A request that never reached Epovest raises an `EpovestConnectionError`, whose cause carries what
-the platform reported.
+A request that got no whole answer from Epovest raises an `EpovestConnectionError`, whose cause
+carries what the platform reported. An answer that is not the JSON the API speaks, the sign-in page
+of a proxy for instance, raises an `EpovestError` whose `code` is `invalid_response`.
 
 **Retries.** A `429 rate_limited` is sent again whatever the verb, after the wait the `Retry-After`
 header names: the budget refuses the call before it runs. A network failure or a `5xx` is sent again
 on reads alone, so a write that may have landed is yours to replay, when you decide it should be.
-`max_retries` sets how many times, and `0` turns it off.
+When the header asks for more than 60 seconds, the refusal is raised at once, and `retry_after` says
+how long to wait. `max_retries` sets how many times, and `0` turns it off.
 
 ## Also available as MCP
 

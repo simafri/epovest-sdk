@@ -158,6 +158,9 @@ function render(array $operations): string
         '     * @return array<string, mixed>',
         '     */',
         '    abstract public function request(string $method, string $path, array $query = [], ?array $body = null): array;',
+        '',
+        '    /** One value of a path, escaped, provided by the class that uses this trait. */',
+        '    abstract private static function segment(string $name, string $value): string;',
     ];
 
     foreach ($operations as $operation) {
@@ -207,7 +210,7 @@ function method(array $operation): array
 
     $url = [] === $operation['params']
         ? var_export($operation['path'], true)
-        : "'".preg_replace('/\{(\w+)\}/', "'.rawurlencode(\$$1).'", (string) $operation['path'])."'";
+        : "'".preg_replace('/\{(\w+)\}/', "'.self::segment('$1', \$$1).'", (string) $operation['path'])."'";
     // Un parametre en fin de chemin laisse une concatenation vide derriere lui.
     $url = str_replace(".''", '', $url);
 
@@ -284,7 +287,10 @@ function docblock(array $operation): array
     $lines[] = '     * @return array<string, mixed>';
     $lines[] = '     *';
     $lines[] = '     * @throws \Epovest\ApiException        the API refused the call, and `$error->errorCode` names the refusal';
-    $lines[] = '     * @throws \Epovest\ConnectionException the request never reached Epovest';
+    $lines[] = '     * @throws \Epovest\ConnectionException the request got no whole answer from Epovest';
+    if ([] !== $operation['params']) {
+        $lines[] = '     * @throws \InvalidArgumentException    an id is empty, or would name another route';
+    }
     $lines[] = '     */';
 
     return $lines;

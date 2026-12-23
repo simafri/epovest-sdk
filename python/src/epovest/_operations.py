@@ -6,9 +6,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any, Literal
-from urllib.parse import quote
 
-from ._client import AsyncEpovestClient, EpovestClient
+from ._client import AsyncEpovestClient, EpovestClient, segment
 from ._models import (
     Engine,
     LogbookCategory,
@@ -154,7 +153,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}",
+            f"/trackers/{segment('id', id)}",
         )
 
     def update_tracker(
@@ -166,16 +165,29 @@ class Epovest(EpovestClient):
         """Update the configuration of a tracker.
 
         Takes the same fields as the creation, all optional: only the fields you send change, and a
-        sent list replaces the previous one entirely. Keywords, analysts and the title apply in
-        place. Changing the prompts, engines, frequency or resolution of a tracker that has measured
-        creates a new version: the score series continues across versions, and the response carries
-        the new tracker with its new id, next to `version_created`. Manager or above.
+        sent list replaces the previous one entirely: to add a keyword, send the whole list with the
+        new one in it. A keyword or an analyst left out stops being tracked, and sending it again
+        brings it back with its history. Keywords, analysts and the title apply in place. Changing
+        the prompts, engines, frequency or resolution of a version that HAS measured creates a new
+        version: the score series continues across versions, and the response carries the new
+        tracker with its new id, next to `version_created`. A version that has not measured yet is
+        amended in place and keeps its id, so `version_created` is `false`.
+
+        On a tracker that is measuring, a new version takes its own survey of the current period
+        within the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the
+        future makes it wait: name the amount to the person first.
+
+        A paused tracker takes all of it, the collection settings included. The call writes the
+        configuration and nothing else: no survey runs, no credit is reserved, the tracker stays
+        paused with its `pause_reason`, and what you set takes effect at the next
+        `POST /trackers/{id}/start`. A version created this way is born paused as well. Manager or
+        above.
 
         ``PATCH /trackers/{id}``. Scope: ``write``. MCP tool: ``update_tracker``.
         """
         return self.request(
             "PATCH",
-            f"/trackers/{quote(id, safe='')}",
+            f"/trackers/{segment('id', id)}",
             body=body,
         )
 
@@ -186,14 +198,16 @@ class Epovest(EpovestClient):
         """Start or restart the measurement.
 
         Starts the measurement against the credit balance, and its first survey runs there and then,
-        whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
-        on a tracker already measuring answers with that tracker. Owner only.
+        whatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,
+        nothing runs until that moment, and that holds for a date chosen while the tracker was paused.
+        Restarting a paused tracker picks its schedule back up, at whatever configuration it carries
+        now. Replaying it on a tracker already measuring answers with that tracker. Owner only.
 
         ``POST /trackers/{id}/start``. Scope: ``write``. MCP tool: ``start_tracker``.
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/start",
+            f"/trackers/{segment('id', id)}/start",
         )
 
     def survey_now(
@@ -215,7 +229,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/survey",
+            f"/trackers/{segment('id', id)}/survey",
         )
 
     def pause_tracker(
@@ -231,7 +245,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/pause",
+            f"/trackers/{segment('id', id)}/pause",
         )
 
     def archive_tracker(
@@ -251,7 +265,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/archive",
+            f"/trackers/{segment('id', id)}/archive",
             body=body,
         )
 
@@ -269,7 +283,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/surveys",
+            f"/trackers/{segment('id', id)}/surveys",
         )
 
     def get_results(
@@ -287,7 +301,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/scores",
+            f"/trackers/{segment('id', id)}/scores",
             query={"analyst": analyst, "engine": engine},
         )
 
@@ -315,7 +329,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/responses",
+            f"/trackers/{segment('id', id)}/responses",
             query={
                 "engine": engine,
                 "q": q,
@@ -342,7 +356,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/discoveries",
+            f"/trackers/{segment('id', id)}/discoveries",
         )
 
     def accept_keyword_discovery(
@@ -362,7 +376,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/discoveries/accept",
+            f"/trackers/{segment('id', id)}/discoveries/accept",
             body=body,
         )
 
@@ -381,7 +395,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/discoveries/dismiss",
+            f"/trackers/{segment('id', id)}/discoveries/dismiss",
             body=body,
         )
 
@@ -400,7 +414,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/discoveries/restore",
+            f"/trackers/{segment('id', id)}/discoveries/restore",
             body=body,
         )
 
@@ -455,7 +469,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/projects/{quote(id, safe='')}",
+            f"/projects/{segment('id', id)}",
             body=body,
         )
 
@@ -474,7 +488,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/canon",
+            f"/projects/{segment('id', id)}/canon",
         )
 
     def update_project_canon(
@@ -495,7 +509,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/projects/{quote(id, safe='')}/canon",
+            f"/projects/{segment('id', id)}/canon",
             body=body,
         )
 
@@ -516,7 +530,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/archive",
+            f"/projects/{segment('id', id)}/archive",
             body=body,
         )
 
@@ -535,7 +549,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/link-targets",
+            f"/projects/{segment('id', id)}/link-targets",
         )
 
     def set_link_targets(
@@ -556,7 +570,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PUT",
-            f"/projects/{quote(id, safe='')}/link-targets",
+            f"/projects/{segment('id', id)}/link-targets",
             body=body,
         )
 
@@ -576,7 +590,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/surfaces",
+            f"/projects/{segment('id', id)}/surfaces",
             query={"sort": sort, "deleted": deleted},
         )
 
@@ -596,7 +610,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/surfaces",
+            f"/projects/{segment('id', id)}/surfaces",
             body=body,
         )
 
@@ -619,7 +633,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/surfaces/{quote(id, safe='')}",
+            f"/surfaces/{segment('id', id)}",
             body=body,
         )
 
@@ -638,7 +652,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "DELETE",
-            f"/surfaces/{quote(id, safe='')}",
+            f"/surfaces/{segment('id', id)}",
         )
 
     def restore_surface(
@@ -653,7 +667,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/restore",
+            f"/surfaces/{segment('id', id)}/restore",
         )
 
     def tick_surface_checklist(
@@ -676,7 +690,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/surfaces/{quote(id, safe='')}/checklist",
+            f"/surfaces/{segment('id', id)}/checklist",
             body=body,
         )
 
@@ -700,7 +714,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/checks",
+            f"/surfaces/{segment('id', id)}/checks",
             body=body,
         )
 
@@ -720,7 +734,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/surfaces/{quote(id, safe='')}/checks/{quote(key, safe='')}",
+            f"/surfaces/{segment('id', id)}/checks/{segment('key', key)}",
             body=body,
         )
 
@@ -738,7 +752,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "DELETE",
-            f"/surfaces/{quote(id, safe='')}/checks/{quote(key, safe='')}",
+            f"/surfaces/{segment('id', id)}/checks/{segment('key', key)}",
         )
 
     def restore_surface_check(
@@ -754,7 +768,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/checks/{quote(key, safe='')}/restore",
+            f"/surfaces/{segment('id', id)}/checks/{segment('key', key)}/restore",
         )
 
     def convert_surface_to_corroboration(
@@ -773,7 +787,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/convert-to-corroboration",
+            f"/surfaces/{segment('id', id)}/convert-to-corroboration",
         )
 
     def list_corroborations(
@@ -791,7 +805,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/corroborations",
+            f"/projects/{segment('id', id)}/corroborations",
         )
 
     def create_corroboration(
@@ -810,7 +824,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/corroborations",
+            f"/projects/{segment('id', id)}/corroborations",
             body=body,
         )
 
@@ -830,7 +844,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/corroborations/monitoring",
+            f"/projects/{segment('id', id)}/corroborations/monitoring",
             body=body,
         )
 
@@ -853,7 +867,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/corroborations/{quote(id, safe='')}",
+            f"/corroborations/{segment('id', id)}",
             body=body,
         )
 
@@ -873,7 +887,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/corroborations/{quote(id, safe='')}/verify",
+            f"/corroborations/{segment('id', id)}/verify",
         )
 
     def archive_corroboration(
@@ -893,7 +907,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/corroborations/{quote(id, safe='')}/archive",
+            f"/corroborations/{segment('id', id)}/archive",
             body=body,
         )
 
@@ -913,7 +927,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/corroborations/{quote(id, safe='')}/convert-to-surface",
+            f"/corroborations/{segment('id', id)}/convert-to-surface",
         )
 
     def list_corroboration_candidates(
@@ -933,7 +947,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/corroboration-candidates",
+            f"/projects/{segment('id', id)}/corroboration-candidates",
         )
 
     def dismiss_corroboration_candidate(
@@ -944,14 +958,15 @@ class Epovest(EpovestClient):
     ) -> DismissCorroborationCandidateResponse:
         """Refuse a candidate by its address.
 
-        That page is never proposed again for this project. Nothing is created or deleted, and the
-        call is idempotent. Manager or above.
+        That page stops being proposed for this project, and `dismissed` set to `false` lets it be
+        proposed again. Nothing is created or deleted, and both moves are idempotent. Manager or
+        above.
 
         ``POST /projects/{id}/corroboration-candidates/dismiss``. Scope: ``write``. MCP tool: ``dismiss_corroboration_candidate``.
         """
         return self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/corroboration-candidates/dismiss",
+            f"/projects/{segment('id', id)}/corroboration-candidates/dismiss",
             body=body,
         )
 
@@ -976,7 +991,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/logbook",
+            f"/projects/{segment('id', id)}/logbook",
             query={
                 "source": source,
                 "category": category,
@@ -996,14 +1011,15 @@ class Epovest(EpovestClient):
         `occurred_at` is the date the action HAPPENED, past dates welcome: when the person says
         "yesterday" or "last week", compute that date and pass it. The call is idempotent on
         `(project, quest_id, label, occurred_at)`: send it again and you get the entry already
-        recorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes
+        recorded, with `200` instead of `201`. Without `occurred_at`, the same label sent again within
+        ten minutes is read as that same retry. When the twin is one that had been taken out, it comes
         back rather than being written a second time, and `restored` is `true` in the answer.
 
         ``POST /projects/{id}/logbook``. Scope: ``write``. MCP tool: ``create_logbook_entry``.
         """
         return self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/logbook",
+            f"/projects/{segment('id', id)}/logbook",
             body=body,
         )
 
@@ -1024,7 +1040,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/logbook/{quote(id, safe='')}",
+            f"/logbook/{segment('id', id)}",
             body=body,
         )
 
@@ -1043,7 +1059,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "DELETE",
-            f"/logbook/{quote(id, safe='')}",
+            f"/logbook/{segment('id', id)}",
         )
 
     def restore_logbook_entry(
@@ -1058,7 +1074,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/logbook/{quote(id, safe='')}/restore",
+            f"/logbook/{segment('id', id)}/restore",
         )
 
     def list_quests(
@@ -1119,7 +1135,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "PATCH",
-            f"/quests/{quote(id, safe='')}",
+            f"/quests/{segment('id', id)}",
             body=body,
         )
 
@@ -1135,7 +1151,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/quests/{quote(id, safe='')}/complete",
+            f"/quests/{segment('id', id)}/complete",
         )
 
     def dismiss_quest(
@@ -1150,7 +1166,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/quests/{quote(id, safe='')}/dismiss",
+            f"/quests/{segment('id', id)}/dismiss",
         )
 
     def reopen_quest(
@@ -1166,7 +1182,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "POST",
-            f"/quests/{quote(id, safe='')}/reopen",
+            f"/quests/{segment('id', id)}/reopen",
         )
 
     def list_competitor_scans(
@@ -1197,7 +1213,7 @@ class Epovest(EpovestClient):
         carries the questions it derived for you to read, and the amount it would cost as
         `estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page
         is what tells two companies with the same name apart. Three companies or more and the places
-        rank by recurrence, by how many of the basket each one covers.
+        rank by recurrence, by how many of the basket each one covers. Manager or above.
 
         ``POST /competitor-scans``. Scope: ``write``. MCP tool: ``create_competitor_scan``.
         """
@@ -1224,7 +1240,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/competitor-scans/{quote(id, safe='')}",
+            f"/competitor-scans/{segment('id', id)}",
         )
 
     def update_competitor_scan(
@@ -1239,12 +1255,13 @@ class Epovest(EpovestClient):
         the current one; a question of the scan left out of the list is removed, and
         `estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the
         scan again on that cadence, `null` stops it: it states a state, and replays safely both ways.
+        Manager or above for the questions, owner for the cadence.
 
         ``PATCH /competitor-scans/{id}``. Scope: ``write``. MCP tool: ``update_competitor_scan``.
         """
         return self.request(
             "PATCH",
-            f"/competitor-scans/{quote(id, safe='')}",
+            f"/competitor-scans/{segment('id', id)}",
             body=body,
         )
 
@@ -1255,13 +1272,13 @@ class Epovest(EpovestClient):
         """Arm a competitor scan.
 
         The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount
-        to the person first. Replaying it answers with the scan already armed.
+        to the person first. Replaying it answers with the scan already armed. Owner only.
 
         ``POST /competitor-scans/{id}/start``. Scope: ``write``. MCP tool: ``start_competitor_scan``.
         """
         return self.request(
             "POST",
-            f"/competitor-scans/{quote(id, safe='')}/start",
+            f"/competitor-scans/{segment('id', id)}/start",
         )
 
     def list_sources(
@@ -1325,7 +1342,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/sources/{quote(id, safe='')}",
+            f"/sources/{segment('id', id)}",
         )
 
     def list_source_channels(
@@ -1346,7 +1363,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/sources/{quote(id, safe='')}/channels",
+            f"/sources/{segment('id', id)}/channels",
             query={"project_id": project_id},
         )
 
@@ -1504,7 +1521,7 @@ class Epovest(EpovestClient):
         """
         return self.request(
             "GET",
-            f"/support/threads/{quote(id, safe='')}",
+            f"/support/threads/{segment('id', id)}",
         )
 
 
@@ -1563,7 +1580,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}",
+            f"/trackers/{segment('id', id)}",
         )
 
     async def update_tracker(
@@ -1575,16 +1592,29 @@ class AsyncEpovest(AsyncEpovestClient):
         """Update the configuration of a tracker.
 
         Takes the same fields as the creation, all optional: only the fields you send change, and a
-        sent list replaces the previous one entirely. Keywords, analysts and the title apply in
-        place. Changing the prompts, engines, frequency or resolution of a tracker that has measured
-        creates a new version: the score series continues across versions, and the response carries
-        the new tracker with its new id, next to `version_created`. Manager or above.
+        sent list replaces the previous one entirely: to add a keyword, send the whole list with the
+        new one in it. A keyword or an analyst left out stops being tracked, and sending it again
+        brings it back with its history. Keywords, analysts and the title apply in place. Changing
+        the prompts, engines, frequency or resolution of a version that HAS measured creates a new
+        version: the score series continues across versions, and the response carries the new
+        tracker with its new id, next to `version_created`. A version that has not measured yet is
+        amended in place and keeps its id, so `version_created` is `false`.
+
+        On a tracker that is measuring, a new version takes its own survey of the current period
+        within the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the
+        future makes it wait: name the amount to the person first.
+
+        A paused tracker takes all of it, the collection settings included. The call writes the
+        configuration and nothing else: no survey runs, no credit is reserved, the tracker stays
+        paused with its `pause_reason`, and what you set takes effect at the next
+        `POST /trackers/{id}/start`. A version created this way is born paused as well. Manager or
+        above.
 
         ``PATCH /trackers/{id}``. Scope: ``write``. MCP tool: ``update_tracker``.
         """
         return await self.request(
             "PATCH",
-            f"/trackers/{quote(id, safe='')}",
+            f"/trackers/{segment('id', id)}",
             body=body,
         )
 
@@ -1595,14 +1625,16 @@ class AsyncEpovest(AsyncEpovestClient):
         """Start or restart the measurement.
 
         Starts the measurement against the credit balance, and its first survey runs there and then,
-        whatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it
-        on a tracker already measuring answers with that tracker. Owner only.
+        whatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,
+        nothing runs until that moment, and that holds for a date chosen while the tracker was paused.
+        Restarting a paused tracker picks its schedule back up, at whatever configuration it carries
+        now. Replaying it on a tracker already measuring answers with that tracker. Owner only.
 
         ``POST /trackers/{id}/start``. Scope: ``write``. MCP tool: ``start_tracker``.
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/start",
+            f"/trackers/{segment('id', id)}/start",
         )
 
     async def survey_now(
@@ -1624,7 +1656,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/survey",
+            f"/trackers/{segment('id', id)}/survey",
         )
 
     async def pause_tracker(
@@ -1640,7 +1672,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/pause",
+            f"/trackers/{segment('id', id)}/pause",
         )
 
     async def archive_tracker(
@@ -1660,7 +1692,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/archive",
+            f"/trackers/{segment('id', id)}/archive",
             body=body,
         )
 
@@ -1678,7 +1710,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/surveys",
+            f"/trackers/{segment('id', id)}/surveys",
         )
 
     async def get_results(
@@ -1696,7 +1728,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/scores",
+            f"/trackers/{segment('id', id)}/scores",
             query={"analyst": analyst, "engine": engine},
         )
 
@@ -1724,7 +1756,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/responses",
+            f"/trackers/{segment('id', id)}/responses",
             query={
                 "engine": engine,
                 "q": q,
@@ -1751,7 +1783,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/trackers/{quote(id, safe='')}/discoveries",
+            f"/trackers/{segment('id', id)}/discoveries",
         )
 
     async def accept_keyword_discovery(
@@ -1771,7 +1803,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/discoveries/accept",
+            f"/trackers/{segment('id', id)}/discoveries/accept",
             body=body,
         )
 
@@ -1790,7 +1822,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/discoveries/dismiss",
+            f"/trackers/{segment('id', id)}/discoveries/dismiss",
             body=body,
         )
 
@@ -1809,7 +1841,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/trackers/{quote(id, safe='')}/discoveries/restore",
+            f"/trackers/{segment('id', id)}/discoveries/restore",
             body=body,
         )
 
@@ -1864,7 +1896,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/projects/{quote(id, safe='')}",
+            f"/projects/{segment('id', id)}",
             body=body,
         )
 
@@ -1883,7 +1915,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/canon",
+            f"/projects/{segment('id', id)}/canon",
         )
 
     async def update_project_canon(
@@ -1904,7 +1936,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/projects/{quote(id, safe='')}/canon",
+            f"/projects/{segment('id', id)}/canon",
             body=body,
         )
 
@@ -1925,7 +1957,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/archive",
+            f"/projects/{segment('id', id)}/archive",
             body=body,
         )
 
@@ -1944,7 +1976,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/link-targets",
+            f"/projects/{segment('id', id)}/link-targets",
         )
 
     async def set_link_targets(
@@ -1965,7 +1997,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PUT",
-            f"/projects/{quote(id, safe='')}/link-targets",
+            f"/projects/{segment('id', id)}/link-targets",
             body=body,
         )
 
@@ -1985,7 +2017,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/surfaces",
+            f"/projects/{segment('id', id)}/surfaces",
             query={"sort": sort, "deleted": deleted},
         )
 
@@ -2005,7 +2037,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/surfaces",
+            f"/projects/{segment('id', id)}/surfaces",
             body=body,
         )
 
@@ -2028,7 +2060,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/surfaces/{quote(id, safe='')}",
+            f"/surfaces/{segment('id', id)}",
             body=body,
         )
 
@@ -2047,7 +2079,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "DELETE",
-            f"/surfaces/{quote(id, safe='')}",
+            f"/surfaces/{segment('id', id)}",
         )
 
     async def restore_surface(
@@ -2062,7 +2094,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/restore",
+            f"/surfaces/{segment('id', id)}/restore",
         )
 
     async def tick_surface_checklist(
@@ -2085,7 +2117,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/surfaces/{quote(id, safe='')}/checklist",
+            f"/surfaces/{segment('id', id)}/checklist",
             body=body,
         )
 
@@ -2109,7 +2141,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/checks",
+            f"/surfaces/{segment('id', id)}/checks",
             body=body,
         )
 
@@ -2129,7 +2161,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/surfaces/{quote(id, safe='')}/checks/{quote(key, safe='')}",
+            f"/surfaces/{segment('id', id)}/checks/{segment('key', key)}",
             body=body,
         )
 
@@ -2147,7 +2179,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "DELETE",
-            f"/surfaces/{quote(id, safe='')}/checks/{quote(key, safe='')}",
+            f"/surfaces/{segment('id', id)}/checks/{segment('key', key)}",
         )
 
     async def restore_surface_check(
@@ -2163,7 +2195,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/checks/{quote(key, safe='')}/restore",
+            f"/surfaces/{segment('id', id)}/checks/{segment('key', key)}/restore",
         )
 
     async def convert_surface_to_corroboration(
@@ -2182,7 +2214,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/surfaces/{quote(id, safe='')}/convert-to-corroboration",
+            f"/surfaces/{segment('id', id)}/convert-to-corroboration",
         )
 
     async def list_corroborations(
@@ -2200,7 +2232,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/corroborations",
+            f"/projects/{segment('id', id)}/corroborations",
         )
 
     async def create_corroboration(
@@ -2219,7 +2251,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/corroborations",
+            f"/projects/{segment('id', id)}/corroborations",
             body=body,
         )
 
@@ -2239,7 +2271,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/corroborations/monitoring",
+            f"/projects/{segment('id', id)}/corroborations/monitoring",
             body=body,
         )
 
@@ -2262,7 +2294,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/corroborations/{quote(id, safe='')}",
+            f"/corroborations/{segment('id', id)}",
             body=body,
         )
 
@@ -2282,7 +2314,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/corroborations/{quote(id, safe='')}/verify",
+            f"/corroborations/{segment('id', id)}/verify",
         )
 
     async def archive_corroboration(
@@ -2302,7 +2334,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/corroborations/{quote(id, safe='')}/archive",
+            f"/corroborations/{segment('id', id)}/archive",
             body=body,
         )
 
@@ -2322,7 +2354,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/corroborations/{quote(id, safe='')}/convert-to-surface",
+            f"/corroborations/{segment('id', id)}/convert-to-surface",
         )
 
     async def list_corroboration_candidates(
@@ -2342,7 +2374,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/corroboration-candidates",
+            f"/projects/{segment('id', id)}/corroboration-candidates",
         )
 
     async def dismiss_corroboration_candidate(
@@ -2353,14 +2385,15 @@ class AsyncEpovest(AsyncEpovestClient):
     ) -> DismissCorroborationCandidateResponse:
         """Refuse a candidate by its address.
 
-        That page is never proposed again for this project. Nothing is created or deleted, and the
-        call is idempotent. Manager or above.
+        That page stops being proposed for this project, and `dismissed` set to `false` lets it be
+        proposed again. Nothing is created or deleted, and both moves are idempotent. Manager or
+        above.
 
         ``POST /projects/{id}/corroboration-candidates/dismiss``. Scope: ``write``. MCP tool: ``dismiss_corroboration_candidate``.
         """
         return await self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/corroboration-candidates/dismiss",
+            f"/projects/{segment('id', id)}/corroboration-candidates/dismiss",
             body=body,
         )
 
@@ -2385,7 +2418,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/projects/{quote(id, safe='')}/logbook",
+            f"/projects/{segment('id', id)}/logbook",
             query={
                 "source": source,
                 "category": category,
@@ -2405,14 +2438,15 @@ class AsyncEpovest(AsyncEpovestClient):
         `occurred_at` is the date the action HAPPENED, past dates welcome: when the person says
         "yesterday" or "last week", compute that date and pass it. The call is idempotent on
         `(project, quest_id, label, occurred_at)`: send it again and you get the entry already
-        recorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes
+        recorded, with `200` instead of `201`. Without `occurred_at`, the same label sent again within
+        ten minutes is read as that same retry. When the twin is one that had been taken out, it comes
         back rather than being written a second time, and `restored` is `true` in the answer.
 
         ``POST /projects/{id}/logbook``. Scope: ``write``. MCP tool: ``create_logbook_entry``.
         """
         return await self.request(
             "POST",
-            f"/projects/{quote(id, safe='')}/logbook",
+            f"/projects/{segment('id', id)}/logbook",
             body=body,
         )
 
@@ -2433,7 +2467,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/logbook/{quote(id, safe='')}",
+            f"/logbook/{segment('id', id)}",
             body=body,
         )
 
@@ -2452,7 +2486,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "DELETE",
-            f"/logbook/{quote(id, safe='')}",
+            f"/logbook/{segment('id', id)}",
         )
 
     async def restore_logbook_entry(
@@ -2467,7 +2501,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/logbook/{quote(id, safe='')}/restore",
+            f"/logbook/{segment('id', id)}/restore",
         )
 
     async def list_quests(
@@ -2528,7 +2562,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "PATCH",
-            f"/quests/{quote(id, safe='')}",
+            f"/quests/{segment('id', id)}",
             body=body,
         )
 
@@ -2544,7 +2578,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/quests/{quote(id, safe='')}/complete",
+            f"/quests/{segment('id', id)}/complete",
         )
 
     async def dismiss_quest(
@@ -2559,7 +2593,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/quests/{quote(id, safe='')}/dismiss",
+            f"/quests/{segment('id', id)}/dismiss",
         )
 
     async def reopen_quest(
@@ -2575,7 +2609,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "POST",
-            f"/quests/{quote(id, safe='')}/reopen",
+            f"/quests/{segment('id', id)}/reopen",
         )
 
     async def list_competitor_scans(
@@ -2606,7 +2640,7 @@ class AsyncEpovest(AsyncEpovestClient):
         carries the questions it derived for you to read, and the amount it would cost as
         `estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page
         is what tells two companies with the same name apart. Three companies or more and the places
-        rank by recurrence, by how many of the basket each one covers.
+        rank by recurrence, by how many of the basket each one covers. Manager or above.
 
         ``POST /competitor-scans``. Scope: ``write``. MCP tool: ``create_competitor_scan``.
         """
@@ -2633,7 +2667,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/competitor-scans/{quote(id, safe='')}",
+            f"/competitor-scans/{segment('id', id)}",
         )
 
     async def update_competitor_scan(
@@ -2648,12 +2682,13 @@ class AsyncEpovest(AsyncEpovestClient):
         the current one; a question of the scan left out of the list is removed, and
         `estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the
         scan again on that cadence, `null` stops it: it states a state, and replays safely both ways.
+        Manager or above for the questions, owner for the cadence.
 
         ``PATCH /competitor-scans/{id}``. Scope: ``write``. MCP tool: ``update_competitor_scan``.
         """
         return await self.request(
             "PATCH",
-            f"/competitor-scans/{quote(id, safe='')}",
+            f"/competitor-scans/{segment('id', id)}",
             body=body,
         )
 
@@ -2664,13 +2699,13 @@ class AsyncEpovest(AsyncEpovestClient):
         """Arm a competitor scan.
 
         The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount
-        to the person first. Replaying it answers with the scan already armed.
+        to the person first. Replaying it answers with the scan already armed. Owner only.
 
         ``POST /competitor-scans/{id}/start``. Scope: ``write``. MCP tool: ``start_competitor_scan``.
         """
         return await self.request(
             "POST",
-            f"/competitor-scans/{quote(id, safe='')}/start",
+            f"/competitor-scans/{segment('id', id)}/start",
         )
 
     async def list_sources(
@@ -2734,7 +2769,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/sources/{quote(id, safe='')}",
+            f"/sources/{segment('id', id)}",
         )
 
     async def list_source_channels(
@@ -2755,7 +2790,7 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/sources/{quote(id, safe='')}/channels",
+            f"/sources/{segment('id', id)}/channels",
             query={"project_id": project_id},
         )
 
@@ -2913,5 +2948,5 @@ class AsyncEpovest(AsyncEpovestClient):
         """
         return await self.request(
             "GET",
-            f"/support/threads/{quote(id, safe='')}",
+            f"/support/threads/{segment('id', id)}",
         )

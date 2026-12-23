@@ -9,10 +9,10 @@ decision, because they are the same decisions: the pure helpers below are what b
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
-from typing import Any, TypeVar
+from typing import Any, Self, TypeVar
+from urllib.parse import quote
 
 import anyio
 import httpx
@@ -28,13 +28,19 @@ __all__ = [
 ]
 
 #: The version this client announces in its ``User-Agent``. Kept level with pyproject.toml by a test.
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 
 #: The canonical base URL of the REST API v1.
 DEFAULT_BASE_URL = "https://api.epovest.com/v1"
 
-#: How long a request waits before it is abandoned.
+#: Seconds each phase of a request may stay silent before it is abandoned: connecting, sending, and
+#: every wait between two pieces of the answer.
 DEFAULT_TIMEOUT = 30.0
+
+#: The longest ``Retry-After`` the client waits out on its own. The per-minute budget of the API
+#: always fits in it; a daily one, such as the support channel, asks for hours, and a program frozen
+#: for hours is not an answer: the refusal comes back at once, with ``retry_after`` on it.
+_MAX_RETRY_AFTER = 60.0
 
 _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 
@@ -45,7 +51,9 @@ class EpovestError(Exception):
     """A refusal of the API, carrying the envelope it answers with.
 
     ``code`` is the slug (``insufficient_credits``, ``not_editable``, ``duplicate``...): branch on
-    it rather than on the message, which is written for a person. The fields an envelope adds next
+    it rather than on the message, which is written for a person. It is ``http_error`` when the
+    answer carried no envelope, and ``invalid_response`` when a successful answer was not the JSON
+    the API speaks, as a proxy standing in between would send. The fields an envelope adds next
     to the two of the envelope stay readable in ``body``, such as ``top_up_url`` on a ``402``,
     ``keyword_cap`` on a ``409 keyword_cap_reached`` or ``violations`` on a
     ``422 validation_failed``.
@@ -71,7 +79,10 @@ class EpovestError(Exception):
 
 
 class EpovestConnectionError(Exception):
-    """A request that never reached the API: no answer, so nothing is known about what happened."""
+    """A request that got no whole answer from the API.
+
+    It may never have arrived, and it may have landed: read before you send a write again.
+    """
 
 
 #: Ce que httpx accepte en `params`. On n'y met que des `str`, mais la liste est INVARIANTE : la
@@ -95,50 +106,92 @@ def _clean_query(query: Mapping[str, Any] | None) -> QueryPairs:
     return pairs
 
 
-def _headers(api_key: str, extra: Mapping[str, str] | None) -> dict[str, str]:
-    return {
-        "User-Agent": f"epovest-python/{VERSION}",
-        **(dict(extra) if extra else {}),
-        "Authorization": f"Bearer {api_key}",
-        "Accept": "application/json",
-    }
+def _headers(api_key: str, extra: Mapping[str, str] | None) -> httpx.Headers:
+    """The headers of every request, the later ones winning.
+
+    ``httpx.Headers`` compares names the way HTTP does: a ``user-agent`` of the caller REPLACES the
+    default ``User-Agent``, where a dict would send the two side by side.
+    """
+    headers = httpx.Headers({"User-Agent": f"epovest-python/{VERSION}"})
+    headers.update(dict(extra) if extra else {})
+    headers.update({"Authorization": f"Bearer {api_key}", "Accept": "application/json"})
+
+    return headers
+
+
+def segment(name: str, value: str) -> str:
+    """One value of a path, escaped so that it stays inside its own segment.
+
+    An empty id, and the two names a URL reads as "here" and "above", are refused before anything
+    leaves: ``/trackers/`` is another route than ``/trackers/{id}``, and it would answer in its
+    place.
+    """
+    text = "" if value is None else str(value)
+    if not text.strip() or text in (".", ".."):
+        raise ValueError(f"The path parameter `{name}` takes an id, and got {value!r}.")
+
+    return quote(text, safe="")
 
 
 def _decode(response: httpx.Response) -> Any:
-    if not response.content:
+    """The body of a successful answer: nothing on an empty one, and JSON on the rest."""
+    if not response.content.strip():
         return None
     try:
         return response.json()
-    except (json.JSONDecodeError, ValueError):
-        return response.text
+    except ValueError as cause:
+        raise EpovestError(
+            response.status_code,
+            "invalid_response",
+            f"{response.request.method} {response.request.url.path} answered"
+            f" {response.status_code} with something other than JSON.",
+        ) from cause
+
+
+def _redirect(response: httpx.Response) -> str:
+    location = response.headers.get("Location")
+
+    return "" if location is None else f", a redirect to {location}"
 
 
 def _refusal(response: httpx.Response) -> EpovestError:
-    decoded = _decode(response)
+    try:
+        decoded = response.json()
+    except ValueError:
+        decoded = None
     body = decoded if isinstance(decoded, dict) else {}
 
     code = body.get("error") if isinstance(body.get("error"), str) else "http_error"
     message = (
         body["message"]
         if isinstance(body.get("message"), str)
-        else f"{response.request.method} {response.request.url.path} answered {response.status_code}."
+        else f"{response.request.method} {response.request.url.path} answered"
+        f" {response.status_code}{_redirect(response)}."
     )
 
     header = response.headers.get("Retry-After")
-    retry_after = float(header) if header is not None and header.isdigit() else None
+    retry_after = float(header) if header and header.isascii() and header.isdigit() else None
 
     return EpovestError(response.status_code, str(code), message, body, retry_after)
 
 
-def _worth_retrying(status: int, method: str, attempt: int, max_retries: int) -> bool:
+def _no_answer(method: str, path: str) -> EpovestConnectionError:
+    landed = "" if method == "GET" else ", and it may have landed: read before you send it again"
+
+    return EpovestConnectionError(f"{method} {path} got no whole answer from Epovest{landed}.")
+
+
+def _worth_retrying(error: EpovestError, method: str, attempt: int, max_retries: int) -> bool:
     """A ``429`` is sent again whatever the verb, since the budget refuses the call before it runs.
     A ``5xx`` is sent again on reads alone: a write may well have landed before the answer went
     missing, and sending it again would be deciding for the caller that it did not.
     """
-    if attempt >= max_retries or status not in _RETRYABLE_STATUSES:
+    if attempt >= max_retries or error.status not in _RETRYABLE_STATUSES:
+        return False
+    if (error.retry_after or 0) > _MAX_RETRY_AFTER:
         return False
 
-    return status == 429 or method == "GET"
+    return error.status == 429 or method == "GET"
 
 
 def _backoff(attempt: int) -> float:
@@ -174,7 +227,7 @@ class EpovestClient:
         self._owns_client = http_client is None
         self._http = http_client or httpx.Client(timeout=timeout)
 
-    def __enter__(self) -> EpovestClient:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -224,22 +277,28 @@ class EpovestClient:
 
         for attempt in range(self._max_retries + 1):
             try:
+                # A redirect is reported and never followed, whatever the client handed in does: on
+                # a 301 or a 302 a POST would be replayed as a GET, and the answer of another route
+                # would come back as the success of this one.
                 response = self._http.request(
-                    method, url, params=params, headers=self._headers, json=body
+                    method,
+                    url,
+                    params=params,
+                    headers=self._headers,
+                    json=body,
+                    follow_redirects=False,
                 )
             except httpx.HTTPError as cause:
                 if method == "GET" and attempt < self._max_retries:
                     time.sleep(_backoff(attempt))
                     continue
-                raise EpovestConnectionError(
-                    f"The request to {method} {path} did not reach Epovest."
-                ) from cause
+                raise _no_answer(method, path) from cause
 
             if response.is_success:
                 return _decode(response)
 
             error = _refusal(response)
-            if not _worth_retrying(response.status_code, method, attempt, self._max_retries):
+            if not _worth_retrying(error, method, attempt, self._max_retries):
                 raise error
 
             time.sleep(error.retry_after if error.retry_after is not None else _backoff(attempt))
@@ -267,7 +326,7 @@ class AsyncEpovestClient:
         self._owns_client = http_client is None
         self._http = http_client or httpx.AsyncClient(timeout=timeout)
 
-    async def __aenter__(self) -> AsyncEpovestClient:
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
@@ -313,21 +372,24 @@ class AsyncEpovestClient:
         for attempt in range(self._max_retries + 1):
             try:
                 response = await self._http.request(
-                    method, url, params=params, headers=self._headers, json=body
+                    method,
+                    url,
+                    params=params,
+                    headers=self._headers,
+                    json=body,
+                    follow_redirects=False,
                 )
             except httpx.HTTPError as cause:
                 if method == "GET" and attempt < self._max_retries:
                     await anyio.sleep(_backoff(attempt))
                     continue
-                raise EpovestConnectionError(
-                    f"The request to {method} {path} did not reach Epovest."
-                ) from cause
+                raise _no_answer(method, path) from cause
 
             if response.is_success:
                 return _decode(response)
 
             error = _refusal(response)
-            if not _worth_retrying(response.status_code, method, attempt, self._max_retries):
+            if not _worth_retrying(error, method, attempt, self._max_retries):
                 raise error
 
             await anyio.sleep(

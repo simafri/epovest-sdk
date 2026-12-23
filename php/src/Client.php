@@ -32,13 +32,23 @@ final class Client
 {
     use Operations;
 
-    /** The version this client announces in its `User-Agent`. Kept level with composer.json by a test. */
-    public const VERSION = '1.0.0';
+    /**
+     * The version this client announces in its `User-Agent`. The release that carries it is tagged
+     * `v<VERSION>` on the public repository, and the script that sets the tag refuses another number.
+     */
+    public const VERSION = '1.1.0';
 
     /** The canonical base URL of the REST API v1. */
     public const DEFAULT_BASE_URL = 'https://api.epovest.com/v1';
 
     private const RETRYABLE_STATUSES = [429, 500, 502, 503, 504];
+
+    /**
+     * The longest `Retry-After` the client waits out on its own. The per-minute budget of the API
+     * always fits in it; a daily one, such as the support channel, asks for hours, and a program
+     * frozen for hours is not an answer: the refusal is thrown at once, with `retryAfter` on it.
+     */
+    private const MAX_RETRY_AFTER = 60;
 
     private readonly string $apiKey;
     private readonly string $baseUrl;
@@ -53,10 +63,13 @@ final class Client
     /**
      * @param string                $apiKey     the API key of the account, `epo_...`, created by its owner in the app
      * @param int                   $maxRetries how many times a refused request is sent again; `0` turns it off
-     * @param array<string, string> $headers    headers added to every request
+     * @param array<string, string> $headers    headers added to every request, such as a `User-Agent` of your own in
+     *                                          place of the default one; `Authorization` and `Accept` belong to the client
+     * @param ClientInterface|null  $httpClient the PSR-18 client to send with, which carries the timeout: left out,
+     *                                          discovery finds the one the project already has, with its own defaults
      */
     public function __construct(
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         string $baseUrl = self::DEFAULT_BASE_URL,
         int $maxRetries = 2,
         array $headers = [],
@@ -76,7 +89,17 @@ final class Client
         $this->http = $httpClient ?? Psr18ClientDiscovery::find();
         $this->requests = $requestFactory ?? Psr17FactoryDiscovery::findRequestFactory();
         $this->streams = $streamFactory ?? Psr17FactoryDiscovery::findStreamFactory();
-        $this->headers = ['User-Agent' => 'epovest-php/'.self::VERSION] + $headers;
+        $this->headers = $headers;
+    }
+
+    /**
+     * What `var_dump` and `print_r` show: the settings of the client, never the key.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['apiKey' => '(hidden)', 'baseUrl' => $this->baseUrl, 'maxRetries' => $this->maxRetries];
     }
 
     /**
@@ -126,7 +149,7 @@ final class Client
      * @return array<string, mixed>
      *
      * @throws ApiException        the API refused the call, and `$error->errorCode` names the refusal
-     * @throws ConnectionException the request never reached Epovest
+     * @throws ConnectionException the request got no whole answer from Epovest
      */
     public function request(string $method, string $path, array $query = [], ?array $body = null): array
     {
@@ -135,12 +158,16 @@ final class Client
 
         for ($attempt = 0; ; ++$attempt) {
             $request = $this->requests->createRequest($method, $url)
-                ->withHeader('Authorization', 'Bearer '.$this->apiKey)
-                ->withHeader('Accept', 'application/json');
+                ->withHeader('User-Agent', 'epovest-php/'.self::VERSION);
 
             foreach ($this->headers as $name => $value) {
                 $request = $request->withHeader($name, $value);
             }
+
+            // Last, so that no header of the caller takes the place of the key.
+            $request = $request
+                ->withHeader('Authorization', 'Bearer '.$this->apiKey)
+                ->withHeader('Accept', 'application/json');
 
             if (null !== $payload) {
                 $request = $request
@@ -150,25 +177,33 @@ final class Client
 
             try {
                 $response = $this->http->sendRequest($request);
-            } catch (ClientExceptionInterface $cause) {
+                // The body is read HERE: some clients (Symfony HttpClient) answer as soon as the
+                // headers are in, and a cut connection only shows while reading what follows.
+                $text = (string) $response->getBody();
+            } catch (ClientExceptionInterface|\RuntimeException $cause) {
                 if ('GET' === $method && $attempt < $this->maxRetries) {
                     self::wait(self::backoff($attempt));
                     continue;
                 }
 
                 throw new ConnectionException(
-                    sprintf('The request to %s %s did not reach Epovest.', $method, $path),
+                    sprintf(
+                        '%s %s got no whole answer from Epovest%s.',
+                        $method,
+                        $path,
+                        'GET' === $method ? '' : ', and it may have landed: read before you send it again',
+                    ),
                     previous: $cause,
                 );
             }
 
             $status = $response->getStatusCode();
             if ($status >= 200 && $status < 300) {
-                return self::decode($response);
+                return self::answered($status, $text, $method, $path);
             }
 
-            $error = self::refusal($response, $method, $path);
-            if (!self::worthRetrying($status, $method, $attempt, $this->maxRetries)) {
+            $error = self::refusal($response, $text, $method, $path);
+            if (!self::worthRetrying($error, $method, $attempt, $this->maxRetries)) {
                 throw $error;
             }
 
@@ -206,23 +241,51 @@ final class Client
     }
 
     /**
+     * One value of a path, escaped so that it stays inside its own segment.
+     *
+     * An empty id, and the two names a URL reads as "here" and "above", are refused before anything
+     * leaves: `/trackers/` is another route than `/trackers/{id}`, and it would answer in its place.
+     */
+    private static function segment(string $name, string $value): string
+    {
+        if ('' === trim($value) || '.' === $value || '..' === $value) {
+            throw new \InvalidArgumentException(sprintf(
+                'The path parameter `%s` takes an id, and got "%s".',
+                $name,
+                $value,
+            ));
+        }
+
+        return rawurlencode($value);
+    }
+
+    /**
+     * The body of a successful answer: nothing on an empty one, and JSON on the rest. An answer that
+     * is not JSON is an ERROR and never an empty array, which would read as "nothing here".
+     *
      * @return array<string, mixed>
      */
-    private static function decode(ResponseInterface $response): array
+    private static function answered(int $status, string $text, string $method, string $path): array
     {
-        $text = (string) $response->getBody();
-        if ('' === $text) {
+        if ('' === trim($text)) {
             return [];
         }
 
-        try {
-            $decoded = json_decode($text, true, flags: \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return [];
-        }
+        return self::decode($text) ?? throw new ApiException(
+            $status,
+            'invalid_response',
+            sprintf('%s %s answered %d with something other than JSON.', $method, $path, $status),
+        );
+    }
 
+    /**
+     * @return array<string, mixed>|null null when the text is not a JSON object
+     */
+    private static function decode(string $text): ?array
+    {
+        $decoded = json_decode($text, true);
         if (!\is_array($decoded)) {
-            return [];
+            return null;
         }
 
         // Les cles sont des CHAINES, ce que le reste du SDK annonce : l'API repond un objet, et un
@@ -235,14 +298,20 @@ final class Client
         return $body;
     }
 
-    private static function refusal(ResponseInterface $response, string $method, string $path): ApiException
+    private static function refusal(ResponseInterface $response, string $text, string $method, string $path): ApiException
     {
-        $body = self::decode($response);
+        $body = self::decode($text) ?? [];
 
         $code = \is_string($body['error'] ?? null) ? $body['error'] : 'http_error';
         $message = \is_string($body['message'] ?? null)
             ? $body['message']
-            : sprintf('%s %s answered %d.', $method, $path, $response->getStatusCode());
+            : sprintf(
+                '%s %s answered %d%s.',
+                $method,
+                $path,
+                $response->getStatusCode(),
+                $response->hasHeader('Location') ? ', a redirect to '.$response->getHeaderLine('Location') : '',
+            );
 
         $header = $response->getHeaderLine('Retry-After');
         $retryAfter = 1 === preg_match('/^\d+$/', $header) ? (int) $header : null;
@@ -255,13 +324,16 @@ final class Client
      * `5xx` is sent again on reads alone: a write may well have landed before the answer went
      * missing, and sending it again would be deciding for the caller that it did not.
      */
-    private static function worthRetrying(int $status, string $method, int $attempt, int $maxRetries): bool
+    private static function worthRetrying(ApiException $error, string $method, int $attempt, int $maxRetries): bool
     {
-        if ($attempt >= $maxRetries || !\in_array($status, self::RETRYABLE_STATUSES, true)) {
+        if ($attempt >= $maxRetries || !\in_array($error->status, self::RETRYABLE_STATUSES, true)) {
+            return false;
+        }
+        if (($error->retryAfter ?? 0) > self::MAX_RETRY_AFTER) {
             return false;
         }
 
-        return 429 === $status || 'GET' === $method;
+        return 429 === $error->status || 'GET' === $method;
     }
 
     private static function backoff(int $attempt): float

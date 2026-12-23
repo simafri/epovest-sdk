@@ -1,4 +1,4 @@
-// FICHIER GENERE, ne pas editer : `go run ./scripts/generate` le reecrit depuis
+// FICHIER GENERE, ne pas editer : `go run .` dans scripts/generate le reecrit depuis
 // docs/openapi.yaml, la description de l'API que ce SDK parle.
 
 package epovest
@@ -288,9 +288,11 @@ type Tracker struct {
 	Currency    string  `json:"currency"`
 	CreatedAt   string  `json:"created_at"`
 	ActivatedAt *string `json:"activated_at"`
-	// NextSurveyAt: When the next survey runs. A past instant means within the hour; null when nothing
-	// is scheduled, which is a paused tracker, a draft whose first survey runs at start, or an
-	// `on_demand` tracker, whose next survey is a call rather than a date.
+	// NextSurveyAt: When the next survey runs. A past instant means within the hour; null when there
+	// is no date to give, which is a tracker whose measurement is stopped and which carries no chosen
+	// date, one whose first survey runs at start, a retired version, or an `on_demand` tracker, whose
+	// next survey is a call rather than a date. A PAUSED tracker with a date set for later carries it:
+	// that is when the measurement comes back once it is started.
 	NextSurveyAt *string     `json:"next_survey_at"`
 	PauseReason  PauseReason `json:"pause_reason"`
 	// Archived: The FOLDER, next to the measurement rather than inside it: a filed tracker keeps its
@@ -321,16 +323,48 @@ type TrackerCreate struct {
 	NotifyOnSurvey *bool `json:"notify_on_survey,omitempty"`
 	// NextSurveyAt: When the first survey runs, ISO 8601 with a date AND a time (`2026-08-01T09:00`),
 	// strictly in the future, read as UTC without an offset. Omitted, the first survey runs at start.
-	// It goes with a frequency that has a pace: sent alongside `on_demand` it answers `422`, and `POST
-	// /trackers/{id}/survey` is the move it was reaching for.
+	// Sent on a PAUSED tracker it is kept and read back like anywhere else, and it is what makes the
+	// next start wait instead of surveying right away. It goes with a frequency that has a pace: sent
+	// alongside `on_demand` it answers `422`, and `POST /trackers/{id}/survey` is the move it was
+	// reaching for.
 	NextSurveyAt *string `json:"next_survey_at,omitempty"`
 	// ProjectID: The UUID of a project of the account, or `default` for none. Omitted, the tracker
 	// files under Default.
 	ProjectID *string `json:"project_id,omitempty"`
 }
 
-// TrackerUpdate.
-type TrackerUpdate any
+// TrackerUpdate: Every field of the creation, all optional; a sent list replaces the previous one
+// entirely.
+type TrackerUpdate struct {
+	// Title: Display name.
+	Title *string `json:"title,omitempty"`
+	// Prompts: The questions asked to the engines at every survey, phrased as a customer would ask
+	// them.
+	Prompts    []string          `json:"prompts,omitempty"`
+	Engines    []Engine          `json:"engines,omitempty"`
+	Frequency  *SurveyFrequency  `json:"frequency,omitempty"`
+	Resolution *SurveyResolution `json:"resolution,omitempty"`
+	// Keywords: Names to detect in the answers, as `"Name"` or `{"keyword": "Name", "favorite":
+	// true}`.
+	Keywords []any         `json:"keywords,omitempty"`
+	Analysts []AnalystType `json:"analysts,omitempty"`
+	// CustomPrompt: The instruction of the `custom_prompt` analyst; it comes with it.
+	CustomPrompt *string `json:"custom_prompt,omitempty"`
+	// Discovery: Suggests new keywords spotted in the answers. It works from keywords, so send
+	// `keywords[]` alongside, and check `discovery` in the answer.
+	Discovery      *bool `json:"discovery,omitempty"`
+	NotifyOnSurvey *bool `json:"notify_on_survey,omitempty"`
+	// NextSurveyAt: When the first survey runs, ISO 8601 with a date AND a time (`2026-08-01T09:00`),
+	// strictly in the future, read as UTC without an offset. Omitted, the first survey runs at start.
+	// Sent on a PAUSED tracker it is kept and read back like anywhere else, and it is what makes the
+	// next start wait instead of surveying right away. It goes with a frequency that has a pace: sent
+	// alongside `on_demand` it answers `422`, and `POST /trackers/{id}/survey` is the move it was
+	// reaching for.
+	NextSurveyAt *string `json:"next_survey_at,omitempty"`
+	// ProjectID: The UUID of a project of the account, or `default` for none. Omitted, the tracker
+	// files under Default.
+	ProjectID *string `json:"project_id,omitempty"`
+}
 
 // Survey.
 type Survey struct {
@@ -380,10 +414,10 @@ type ResponseSource struct {
 
 // ResponseMention.
 type ResponseMention struct {
-	Keyword   string `json:"keyword"`
-	Rank      *int   `json:"rank"`
-	Linked    bool   `json:"linked"`
-	Sentiment any    `json:"sentiment"`
+	Keyword   string            `json:"keyword"`
+	Rank      *int              `json:"rank"`
+	Linked    bool              `json:"linked"`
+	Sentiment *MentionSentiment `json:"sentiment"`
 }
 
 // EngineResponse.
@@ -452,18 +486,18 @@ type Canon struct {
 // CanonFields: The canon, field by field. A sent field replaces the current wording, an empty
 // string or `null` clears it, and an omitted field is kept as is.
 type CanonFields struct {
-	CanonOneLiner  *string `json:"canon_one_liner,omitempty"`
-	CanonShort     *string `json:"canon_short,omitempty"`
-	CanonLong      *string `json:"canon_long,omitempty"`
-	CanonCategory  *string `json:"canon_category,omitempty"`
-	CanonLanguage  *string `json:"canon_language,omitempty"`
-	CanonPerks     any     `json:"canon_perks,omitempty"`
-	CanonWebsite   *string `json:"canon_website,omitempty"`
-	CanonLegalName *string `json:"canon_legal_name,omitempty"`
-	CanonAddress   *string `json:"canon_address,omitempty"`
-	CanonPhone     *string `json:"canon_phone,omitempty"`
-	CanonWhatsapp  *string `json:"canon_whatsapp,omitempty"`
-	CanonEmail     *string `json:"canon_email,omitempty"`
+	CanonOneLiner  *string  `json:"canon_one_liner,omitempty"`
+	CanonShort     *string  `json:"canon_short,omitempty"`
+	CanonLong      *string  `json:"canon_long,omitempty"`
+	CanonCategory  *string  `json:"canon_category,omitempty"`
+	CanonLanguage  *string  `json:"canon_language,omitempty"`
+	CanonPerks     []string `json:"canon_perks,omitempty"`
+	CanonWebsite   *string  `json:"canon_website,omitempty"`
+	CanonLegalName *string  `json:"canon_legal_name,omitempty"`
+	CanonAddress   *string  `json:"canon_address,omitempty"`
+	CanonPhone     *string  `json:"canon_phone,omitempty"`
+	CanonWhatsapp  *string  `json:"canon_whatsapp,omitempty"`
+	CanonEmail     *string  `json:"canon_email,omitempty"`
 }
 
 // CanonVersion.
@@ -514,10 +548,11 @@ type LinkTargets struct {
 	Free []string `json:"free"`
 }
 
-// ChecklistCell: A verified cell carries `{state, canon_version, fresh, at, by}`, a set-aside one
-// `{state, reason, at, by}`.
+// ChecklistCell: A verified cell carries `{state, kind, canon_version, fresh, at, by}`, a
+// set-aside one `{state, kind, reason, at, by}`.
 type ChecklistCell struct {
-	State *string `json:"state,omitempty"`
+	State *string            `json:"state,omitempty"`
+	Kind  *ChecklistItemKind `json:"kind,omitempty"`
 	// CanonVersion: The canon version whose wording the verification restated.
 	CanonVersion *int `json:"canon_version,omitempty"`
 	// Fresh: Whether the verification still holds at the current wording.
@@ -546,16 +581,16 @@ type Checklist struct {
 	// SiteItems: The items that are site-wide, one cell for the whole site, under the `site` column.
 	SiteItems []string `json:"site_items"`
 	// Kinds: The kind of each item.
-	Kinds map[string]any `json:"kinds"`
+	Kinds map[string]ChecklistItemKind `json:"kinds"`
 	// Required: What HOLDS the status: the canon items of the template plus every check of the
 	// customer, whatever its kind. Read this list rather than deducing from `kinds`.
 	Required []string `json:"required"`
 	// Custom: The definitions of the checks of the customer, the ones taken out included.
 	Custom []CustomCheck `json:"custom"`
 	// State: The flat view of the verified items, per column.
-	State map[string]any `json:"state"`
+	State map[string][]string `json:"state"`
 	// Cells: The detail of each cell, per column then per item.
-	Cells map[string]any `json:"cells"`
+	Cells map[string]map[string]ChecklistCell `json:"cells"`
 	// Progress: What holds at the current wording, over the cells that are not set aside, with the
 	// set-aside ones counted apart.
 	Progress struct {
@@ -569,8 +604,9 @@ type Checklist struct {
 // absent from `engines` has not cited the domain lately, and a `source_id` of null says the domain
 // is not on the map of this account, which grows as you measure more.
 type DomainAuthority struct {
-	// Domain: The registrable domain read from the address by the same normalisation as the map.
-	Domain         string            `json:"domain"`
+	// Domain: The registrable domain read from the address by the same normalisation as the map;
+	// `null` when the address carries none.
+	Domain         *string           `json:"domain"`
 	SourceID       *string           `json:"source_id"`
 	Engines        []EngineAuthority `json:"engines"`
 	LastDetectedOn *string           `json:"last_detected_on"`
@@ -673,8 +709,9 @@ type PageCheck struct {
 		// ExcerptBefore: The passage as it stood BEFORE `changed_at`, so comparing the two texts says what
 		// moved without reading the whole page again.
 		ExcerptBefore *string `json:"excerpt_before,omitempty"`
-		Extractor     *string `json:"extractor,omitempty"`
-		ChangedAt     *string `json:"changed_at,omitempty"`
+		// Extractor: The version of the extraction that produced the excerpt.
+		Extractor *int    `json:"extractor,omitempty"`
+		ChangedAt *string `json:"changed_at,omitempty"`
 	} `json:"mention"`
 	// Link: The finding on the links of the page towards the addresses of the brand.
 	Link *struct {
@@ -1136,8 +1173,8 @@ type Usage struct {
 	MonthsTotal int `json:"months_total"`
 	// Entries: The ledger itself, newest first.
 	Entries []struct {
-		Kind     *string `json:"kind,omitempty"`
-		Category any     `json:"category,omitempty"`
+		Kind     *string        `json:"kind,omitempty"`
+		Category *SpendCategory `json:"category,omitempty"`
 		// AmountMinor: Signed.
 		AmountMinor       *int    `json:"amount_minor,omitempty"`
 		BalanceAfterMinor *int    `json:"balance_after_minor,omitempty"`

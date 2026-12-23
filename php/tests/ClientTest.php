@@ -7,6 +7,7 @@ namespace Epovest\Tests;
 use Epovest\ApiException;
 use Epovest\Client;
 use Epovest\ConnectionException;
+use GuzzleHttp\Psr7\PumpStream;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -211,5 +212,98 @@ final class ClientTest extends TestCase
         $this->expectExceptionMessageMatches('/API key/');
 
         new Client('', httpClient: new FakeHttpClient());
+    }
+
+    #[Test]
+    public function a_successful_answer_that_is_not_json_is_an_error_never_an_empty_list(): void
+    {
+        $http = new FakeHttpClient(new Response(200, [], '<html>Sign in to the Wi-Fi</html>'));
+
+        try {
+            self::client($http)->listTrackers();
+            self::fail('An answer that is not JSON must throw.');
+        } catch (ApiException $error) {
+            self::assertSame(200, $error->status);
+            self::assertSame('invalid_response', $error->errorCode);
+        }
+    }
+
+    #[Test]
+    public function a_header_of_the_caller_replaces_the_default_one_and_never_the_key(): void
+    {
+        $http = new FakeHttpClient(self::answer(['trackers' => []]));
+
+        (new Client(
+            'epo_test',
+            headers: ['User-Agent' => 'acme/1', 'authorization' => 'Bearer other'],
+            httpClient: $http,
+        ))->listTrackers();
+
+        self::assertSame(['acme/1'], $http->calls[0]->getHeader('User-Agent'));
+        self::assertSame(['Bearer epo_test'], $http->calls[0]->getHeader('Authorization'));
+    }
+
+    #[Test]
+    public function an_id_that_would_change_the_route_is_refused_before_anything_leaves(): void
+    {
+        $http = new FakeHttpClient();
+        $epovest = self::client($http);
+
+        foreach (['', '  ', '.', '..'] as $id) {
+            try {
+                $epovest->getTracker($id);
+                self::fail(sprintf('The id "%s" must be refused.', $id));
+            } catch (\InvalidArgumentException $error) {
+                self::assertStringContainsString('`id` takes an id', $error->getMessage());
+            }
+        }
+
+        self::assertSame([], $http->calls);
+    }
+
+    #[Test]
+    public function a_wait_of_hours_is_handed_back_at_once_with_what_the_api_asked(): void
+    {
+        $http = new FakeHttpClient(
+            self::answer(['error' => 'rate_limited', 'message' => 'Later.'], 429, ['Retry-After' => '43200']),
+        );
+
+        try {
+            self::client($http, maxRetries: 2)->contactSupport(['message' => 'Hello']);
+            self::fail('A 429 answer must throw.');
+        } catch (ApiException $error) {
+            self::assertSame(43200, $error->retryAfter);
+        }
+
+        self::assertCount(1, $http->calls);
+    }
+
+    #[Test]
+    public function an_answer_cut_while_it_is_read_is_a_connection_failure(): void
+    {
+        $broken = static function (): string {
+            throw new \RuntimeException('End of response with 987 bytes missing.');
+        };
+        $cut = static fn (): Response => new Response(200, [], new PumpStream($broken));
+
+        $http = new FakeHttpClient($cut(), self::answer(['trackers' => []]));
+        self::assertSame(['trackers' => []], self::client($http, maxRetries: 1)->listTrackers());
+
+        $http = new FakeHttpClient($cut());
+        try {
+            self::client($http, maxRetries: 1)->topupCredits(['amount_minor' => 5000]);
+            self::fail('A cut answer must throw.');
+        } catch (ConnectionException $error) {
+            self::assertStringContainsString('may have landed', $error->getMessage());
+        }
+        self::assertCount(1, $http->calls);
+    }
+
+    #[Test]
+    public function printing_the_client_never_prints_the_key(): void
+    {
+        $epovest = self::client(new FakeHttpClient());
+
+        self::assertStringNotContainsString('epo_test', print_r($epovest, true));
     }
 }

@@ -18,7 +18,7 @@
 //	}
 //
 //	for _, tracker := range trackers.Trackers {
-//	        fmt.Println(tracker.Name)
+//	        fmt.Println(tracker.Title)
 //	}
 //
 // Keys belong to an Epovest account and are created by its owner in the app, at
@@ -40,6 +40,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -47,7 +48,7 @@ import (
 
 // Version is what this client announces in its User-Agent. The release that carries it is tagged
 // go/v<Version> on the public mirror, which is how the Go module proxy names it.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // DefaultBaseURL is the canonical base URL of the REST API v1.
 const DefaultBaseURL = "https://api.epovest.com/v1"
@@ -58,11 +59,17 @@ const DefaultTimeout = 30 * time.Second
 // DefaultMaxRetries is how many times a request worth sending again is sent again.
 const DefaultMaxRetries = 2
 
+// maxRetryAfter is the longest Retry-After the client waits out on its own. The per-minute budget of
+// the API always fits in it; a daily one, such as the support channel, asks for hours, and a program
+// frozen for hours is not an answer: the refusal comes back at once, with RetryAfter on it.
+const maxRetryAfter = 60 * time.Second
+
 // APIError is a refusal of the API, carrying the envelope it answers with. Error, next door in
 // models_gen.go, is that envelope as the description declares it; this is the Go error that wraps it.
 //
 // Code is the slug (insufficient_credits, not_editable, duplicate...): branch on it rather than on
-// the message, which is written for a person. The fields an envelope adds next to the two of the
+// the message, which is written for a person. It is http_error when the answer carried no envelope,
+// and invalid_response when a successful answer was not JSON. The fields an envelope adds next to the two of the
 // envelope stay readable in Body, such as top_up_url on a 402, keyword_cap on a 409
 // keyword_cap_reached or violations on a 422 validation_failed.
 type APIError struct {
@@ -77,8 +84,8 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("epovest: %s (%s, HTTP %d)", e.Message, e.Code, e.Status)
 }
 
-// ConnectionError is a request that never reached the API: no answer, so nothing is known about
-// what happened, and in particular not whether a write landed.
+// ConnectionError is a request that got no whole answer from the API: it may never have arrived, and it
+// may have landed. Read before you send a write again.
 type ConnectionError struct {
 	Method string
 	Path   string
@@ -86,7 +93,7 @@ type ConnectionError struct {
 }
 
 func (e *ConnectionError) Error() string {
-	return fmt.Sprintf("epovest: the request to %s %s did not reach Epovest: %v", e.Method, e.Path, e.Err)
+	return fmt.Sprintf("epovest: %s %s got no whole answer from Epovest: %v", e.Method, e.Path, e.Err)
 }
 
 func (e *ConnectionError) Unwrap() error { return e.Err }
@@ -94,10 +101,12 @@ func (e *ConnectionError) Unwrap() error { return e.Err }
 // Client is the transport. The generated methods of this package add one call per operation on top
 // of it. A Client is safe for concurrent use.
 type Client struct {
-	apiKey     string
+	// Un pointeur : imprimer un *Client (%+v, un journal) montre alors une adresse, jamais la clef.
+	apiKey     *string
 	baseURL    string
 	maxRetries int
 	headers    map[string]string
+	timeout    time.Duration
 	http       *http.Client
 	sleep      func(context.Context, time.Duration) error
 }
@@ -110,10 +119,10 @@ func WithBaseURL(baseURL string) Option {
 	return func(c *Client) { c.baseURL = strings.TrimRight(baseURL, "/") }
 }
 
-// WithTimeout sets how long a request waits. It is ignored when WithHTTPClient hands in a client of
-// its own, which carries its own timeout.
+// WithTimeout sets how long a request waits, zero waiting as long as it takes. It is ignored when
+// WithHTTPClient hands in a client of its own, which carries its own timeout.
 func WithTimeout(timeout time.Duration) Option {
-	return func(c *Client) { c.http.Timeout = timeout }
+	return func(c *Client) { c.timeout = timeout }
 }
 
 // WithMaxRetries sets how many times a request worth sending again is sent again. Zero turns
@@ -146,16 +155,31 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 	}
 
 	client := &Client{
-		apiKey:     key,
+		apiKey:     &key,
 		baseURL:    DefaultBaseURL,
 		maxRetries: DefaultMaxRetries,
 		headers:    map[string]string{},
-		http:       &http.Client{Timeout: DefaultTimeout},
+		timeout:    DefaultTimeout,
 		sleep:      sleep,
 	}
 
 	for _, apply := range opts {
 		apply(client)
+	}
+
+	// The client of the caller is taken as it is, whatever the order of the options: its settings
+	// belong to the program that made it, and may be shared with the rest of it.
+	if client.http == nil {
+		client.http = &http.Client{Timeout: client.timeout}
+	}
+
+	// A redirect is reported and never followed, unless the client of the caller says otherwise: on a
+	// 301 or a 302 net/http replays a POST as a GET, and the answer of another route would come back
+	// as the success of this one. The copy keeps the client of the caller as it was.
+	if client.http.CheckRedirect == nil {
+		own := *client.http
+		own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client.http = &own
 	}
 
 	return client, nil
@@ -198,11 +222,21 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 
 		payload, status := response.body, response.status
 		if status >= 200 && status < 300 {
+			if len(bytes.TrimSpace(payload)) > 0 && !json.Valid(payload) {
+				// A proxy or a captive portal answered in the place of the API.
+				return &APIError{
+					Status:  status,
+					Code:    "invalid_response",
+					Message: fmt.Sprintf("%s %s answered %d with something other than JSON.", method, path, status),
+					Body:    map[string]any{},
+				}
+			}
+
 			return decode(payload, out)
 		}
 
-		refusal := refusal(method, path, status, payload, response.retryAfter)
-		if !worthRetrying(status, method, attempt, c.maxRetries) {
+		refusal := refusal(method, path, response)
+		if !worthRetrying(status, method, attempt, c.maxRetries) || refusal.RetryAfter > maxRetryAfter {
 			return refusal
 		}
 
@@ -220,6 +254,7 @@ type answer struct {
 	status     int
 	body       []byte
 	retryAfter time.Duration
+	location   string
 }
 
 func (c *Client) send(ctx context.Context, method, target string, body []byte) (*answer, error) {
@@ -236,7 +271,7 @@ func (c *Client) send(ctx context.Context, method, target string, body []byte) (
 	for name, value := range c.headers {
 		request.Header.Set(name, value)
 	}
-	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	request.Header.Set("Authorization", "Bearer "+*c.apiKey)
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("User-Agent", "epovest-go/"+Version)
 	if body != nil {
@@ -254,7 +289,12 @@ func (c *Client) send(ctx context.Context, method, target string, body []byte) (
 		return nil, err
 	}
 
-	return &answer{status: response.StatusCode, body: payload, retryAfter: retryAfter(response)}, nil
+	return &answer{
+		status:     response.StatusCode,
+		body:       payload,
+		retryAfter: retryAfter(response),
+		location:   response.Header.Get("Location"),
+	}, nil
 }
 
 // Query builds a query string, leaving out what was not set and repeating a list.
@@ -272,43 +312,52 @@ func Query(pairs map[string]any) url.Values {
 	return values
 }
 
+// flatten renders one value as the texts of its query parameter: none when it was not set, one for a
+// scalar, one per item for a list.
+//
+// It reads the KIND of the value and not its exact type, because the description names some of its
+// values: an engine is a *Engine, not a *string, and a switch on types would let it fall through to
+// the address of the pointer.
 func flatten(value any) []string {
-	switch typed := value.(type) {
-	case nil:
+	return texts(reflect.ValueOf(value))
+}
+
+func texts(value reflect.Value) []string {
+	switch value.Kind() {
+	case reflect.Invalid:
 		return nil
-	case string:
-		return []string{typed}
-	case *string:
-		if typed == nil {
+	case reflect.Pointer, reflect.Interface:
+		if value.IsNil() {
 			return nil
 		}
-		return []string{*typed}
-	case bool:
-		return []string{strconv.FormatBool(typed)}
-	case *bool:
-		if typed == nil {
-			return nil
+		return texts(value.Elem())
+	case reflect.Slice, reflect.Array:
+		all := []string{}
+		for i := range value.Len() {
+			all = append(all, texts(value.Index(i))...)
 		}
-		return []string{strconv.FormatBool(*typed)}
-	case int:
-		return []string{strconv.Itoa(typed)}
-	case *int:
-		if typed == nil {
-			return nil
-		}
-		return []string{strconv.Itoa(*typed)}
-	case float64:
-		return []string{strconv.FormatFloat(typed, 'f', -1, 64)}
-	case *float64:
-		if typed == nil {
-			return nil
-		}
-		return []string{strconv.FormatFloat(*typed, 'f', -1, 64)}
-	case []string:
-		return typed
+		return all
+	case reflect.String:
+		return []string{value.String()}
+	case reflect.Bool:
+		return []string{strconv.FormatBool(value.Bool())}
+	case reflect.Float32, reflect.Float64:
+		return []string{strconv.FormatFloat(value.Float(), 'f', -1, 64)}
 	default:
-		return []string{fmt.Sprint(typed)}
+		return []string{fmt.Sprint(value.Interface())}
 	}
+}
+
+// segment escapes one value of a path, so that it stays inside its own segment.
+//
+// An empty id, and the two names a URL reads as "here" and "above", are refused before anything
+// leaves: /trackers/ is another route than /trackers/{id}, and it would answer in its place.
+func segment(name, value string) (string, error) {
+	if trimmed := strings.TrimSpace(value); trimmed == "" || value == "." || value == ".." {
+		return "", fmt.Errorf("epovest: the path parameter %s takes an id, and got %q", name, value)
+	}
+
+	return url.PathEscape(value), nil
 }
 
 func encode(body any) ([]byte, error) {
@@ -336,9 +385,9 @@ func decode(payload []byte, out any) error {
 	return nil
 }
 
-func refusal(method, path string, status int, payload []byte, header time.Duration) *APIError {
+func refusal(method, path string, response *answer) *APIError {
 	body := map[string]any{}
-	_ = json.Unmarshal(payload, &body)
+	_ = json.Unmarshal(response.body, &body)
 
 	code, _ := body["error"].(string)
 	if code == "" {
@@ -347,10 +396,19 @@ func refusal(method, path string, status int, payload []byte, header time.Durati
 
 	message, _ := body["message"].(string)
 	if message == "" {
-		message = fmt.Sprintf("%s %s answered %d.", method, path, status)
+		message = fmt.Sprintf("%s %s answered %d.", method, path, response.status)
+		if response.location != "" {
+			message = fmt.Sprintf("%s %s answered %d, a redirect to %s.", method, path, response.status, response.location)
+		}
 	}
 
-	return &APIError{Status: status, Code: code, Message: message, Body: body, RetryAfter: header}
+	return &APIError{
+		Status:     response.status,
+		Code:       code,
+		Message:    message,
+		Body:       body,
+		RetryAfter: response.retryAfter,
+	}
 }
 
 // Un 429 se renvoie quel que soit le verbe, puisque le budget refuse l'appel AVANT qu'il ne

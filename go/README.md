@@ -63,11 +63,13 @@ func main() {
 
         // Set up a new measurement, and start it
         created, err := client.CreateTracker(ctx, map[string]any{
-                "title":     "My brand",
-                "prompts":   []string{"best AI visibility platform"},
-                "keywords":  []map[string]any{{"label": "Epovest"}},
-                "engines":   []string{"chatgpt", "claude"},
-                "frequency": "weekly",
+                "title":      "Market watch",
+                "prompts":    []string{"Which GEO tracking solution should I choose?"},
+                "engines":    []string{"chatgpt", "claude"},
+                "frequency":  "weekly",
+                "resolution": "hd",
+                "keywords":   []map[string]any{{"keyword": "Epovest", "favorite": true}},
+                "analysts":   []string{"keyword_presence", "share_of_voice"},
         })
         if err != nil {
                 log.Fatal(err)
@@ -157,12 +159,15 @@ if errors.As(err, &refusal) {
 }
 ```
 
-`*epovest.ConnectionError` is the other one: the request never reached the API, so nothing is known
-about what happened, and in particular not whether a write landed.
+`*epovest.ConnectionError` is the other one: the request got no whole answer from the API, so nothing
+is known about what happened, and in particular not whether a write landed. An answer that is not the
+JSON the API speaks, the sign-in page of a proxy for instance, is an `*epovest.APIError` whose `Code`
+is `invalid_response`.
 
 A request worth sending again is sent again, twice by default. A `429` is sent again whatever the
-verb, since the budget refuses the call before it runs; a `5xx` is sent again on reads alone, because
-a write may well have landed before the answer went missing.
+verb, after the wait its `Retry-After` names, since the budget refuses the call before it runs; past
+60 seconds the refusal comes back at once, with `RetryAfter` on it. A `5xx` is sent again on reads
+alone, because a write may well have landed before the answer went missing.
 
 ## Also available as MCP
 

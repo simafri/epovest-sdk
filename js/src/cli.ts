@@ -19,7 +19,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { EpovestClient, EpovestConnectionError, EpovestError, VERSION } from './client.js';
+import { EpovestClient, EpovestConnectionError, EpovestError, VERSION, segment } from './client.js';
 import { COMMANDS, type Command, type CommandParameter } from './commands.js';
 
 /** What the process answers with, so a script can branch without reading the text. */
@@ -30,7 +30,7 @@ const EXIT = {
   failed: 1,
   /** The command line was wrong, or no API key was given. */
   usage: 2,
-  /** The request never reached Epovest, so nothing is known about what happened. */
+  /** No whole answer came from Epovest, so nothing is known about what happened. */
   unreachable: 3,
 } as const;
 
@@ -38,6 +38,15 @@ const EXIT = {
 class UsageError extends Error {}
 
 const DOCS = 'https://epovest.com/docs/api.md';
+
+// A reader that stops early (`epovest list-sources | head -1`) closes the pipe: that is the end of
+// the job, not a failure to report.
+process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code === 'EPIPE') {
+    process.exit(EXIT.ok);
+  }
+  throw error;
+});
 
 void call(process.argv.slice(2)).catch(finish);
 
@@ -91,19 +100,31 @@ function finish(error: unknown): void {
   }
 
   if (error instanceof EpovestError) {
-    process.stderr.write(`${JSON.stringify({ status: error.status, ...error.body }, null, 2)}\n`);
+    // The slug and the message come first, so an answer without an envelope still says what happened.
+    const envelope = { status: error.status, error: error.code, message: error.message, ...error.body };
+    process.stderr.write(`${JSON.stringify(envelope, null, 2)}\n`);
     process.exitCode = EXIT.failed;
     return;
   }
 
   if (error instanceof EpovestConnectionError) {
-    process.stderr.write(`${error.message}\n`);
+    process.stderr.write(`${error.message}${because(error.cause)}\n`);
     process.exitCode = EXIT.unreachable;
     return;
   }
 
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = EXIT.failed;
+}
+
+/** What the platform said, the deepest cause first: "fetch failed" alone names nothing. */
+function because(cause: unknown): string {
+  let deepest = cause;
+  while (deepest instanceof Error && deepest.cause instanceof Error) {
+    deepest = deepest.cause;
+  }
+
+  return deepest instanceof Error && deepest.message !== '' ? ` (${deepest.message})` : '';
 }
 
 interface Request {
@@ -212,6 +233,19 @@ function parse(command: Command, argv: string[]): Request {
     );
   }
 
+  const missing = command.query.filter((one) => one.required === true && query[one.name] === undefined);
+  if (missing.length > 0) {
+    throw new UsageError(
+      `epovest ${command.name} takes ${list(missing.map((one) => `--${one.name}`))}` +
+        `${missing[0]?.values === undefined ? '' : `, one of ${missing[0].values.join(', ')}`}.` +
+        ` Try: epovest ${command.name} --help`,
+    );
+  }
+
+  if (rawBody !== undefined && command.body === 'none') {
+    throw new UsageError(`epovest ${command.name} takes no body. Try: epovest ${command.name} --help`);
+  }
+
   if (rawBody === undefined && command.body === 'required') {
     throw new UsageError(
       `epovest ${command.name} takes a JSON body: pass it with --body, as text, as @file.json, ` +
@@ -269,9 +303,9 @@ function body(raw: string): unknown {
 
   try {
     if (raw === '-') {
-      text = readFileSync(0, 'utf8');
+      text = decoded(readFileSync(0));
     } else if (raw.startsWith('@')) {
-      text = readFileSync(raw.slice(1), 'utf8');
+      text = decoded(readFileSync(raw.slice(1)));
     }
   } catch (error) {
     throw new UsageError(`Could not read the body: ${error instanceof Error ? error.message : String(error)}`);
@@ -284,10 +318,23 @@ function body(raw: string): unknown {
   }
 }
 
+/** The text of a file, whatever Windows PowerShell wrote it as: UTF-8 with a mark, or UTF-16. */
+function decoded(bytes: Buffer): string {
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+
+  return bytes.toString(utf16 ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '');
+}
+
 function path(command: Command, args: string[]): string {
   let index = 0;
 
-  return command.path.replace(/\{(\w+)\}/g, () => encodeURIComponent(args[index++] as string));
+  return command.path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    try {
+      return segment(name, args[index++] as string);
+    } catch (error) {
+      throw new UsageError(`${(error as Error).message} Try: epovest ${command.name} --help`);
+    }
+  });
 }
 
 /** The command a name asks for, whether it is typed with dashes or with the underscores of its MCP tool. */
@@ -337,7 +384,7 @@ function overview(): string {
     '',
     'It answers 0 when the API answered, 1 when the call did not succeed (a refusal puts its',
     'envelope on the error output), 2 when the command line was wrong, and 3 when the request',
-    'never reached Epovest.',
+    'got no whole answer from Epovest.',
     '',
     `Commands (${COMMANDS.length}):`,
   ];
@@ -363,7 +410,8 @@ function detail(command: Command): string {
     command.name,
     ...command.args.map((one) => `<${one.name}>`),
     ...(command.body === 'none' ? [] : [command.body === 'required' ? '--body <json>' : '[--body <json>]']),
-    ...(command.query.length === 0 ? [] : ['[flags]']),
+    ...command.query.filter((one) => one.required === true).map((one) => `--${one.name} <value>`),
+    ...(command.query.every((one) => one.required === true) ? [] : ['[flags]']),
   ].join(' ');
 
   const lines = [`${command.name}: ${command.summary}`, '', `  ${usage}`, ''];
@@ -411,7 +459,9 @@ function describe(head: string, parameter: CommandParameter): string[] {
   const lines: string[] = [];
   const text = parameter.description.replace(/\s+/g, ' ').trim();
   const accepted = parameter.values === undefined ? '' : `One of: ${parameter.values.join(', ')}.`;
-  const said = [text, accepted].filter((one) => one !== '').join(' ');
+  const said = [parameter.required === true ? 'Required.' : '', text, accepted]
+    .filter((one) => one !== '')
+    .join(' ');
 
   const wrapped = wrap(said === '' ? typeOf(parameter) : said, 76 - 22);
   lines.push(`  ${head.padEnd(20)}${wrapped[0] === undefined ? '' : wrapped[0].trim()}`);

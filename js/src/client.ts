@@ -8,13 +8,23 @@
  */
 
 /** The version this client announces in its `User-Agent`. Kept level with package.json by a test. */
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 /** The canonical base URL of the REST API v1. */
 export const DEFAULT_BASE_URL = 'https://api.epovest.com/v1';
 
 /** How long a request waits before it is abandoned, when no signal of your own is given. */
 export const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** The longest delay a timer holds: past it the platform fires at once, which is the opposite of a long wait. */
+const MAX_DELAY_MS = 2_147_483_647;
+
+/**
+ * The longest `Retry-After` the client waits out on its own. The per-minute budget of the API always
+ * fits in it; a daily one, such as the support channel, asks for hours, and a program frozen for
+ * hours is not an answer: the refusal comes back at once, with `retryAfter` on it.
+ */
+const MAX_RETRY_AFTER_SECONDS = 60;
 
 export interface EpovestOptions {
   /**
@@ -26,10 +36,13 @@ export interface EpovestOptions {
   /** The base URL of the API. Defaults to {@link DEFAULT_BASE_URL}. */
   baseUrl?: string;
 
-  /** The fetch implementation to call. Defaults to the global one (Node 18 and above, browsers, workers). */
+  /** The fetch implementation to call. Defaults to the global one (Node 18 and above, Bun, Deno, Cloudflare Workers). */
   fetch?: typeof globalThis.fetch;
 
-  /** Milliseconds before a request is abandoned. Defaults to {@link DEFAULT_TIMEOUT_MS}; `0` waits as long as it takes. */
+  /**
+   * Milliseconds before a request is abandoned, the reading of its answer included. Defaults to
+   * {@link DEFAULT_TIMEOUT_MS}; `0` waits as long as it takes.
+   */
   timeoutMs?: number;
 
   /**
@@ -37,13 +50,17 @@ export interface EpovestOptions {
    *
    * A `429 rate_limited` is retried whatever the verb, since the budget refuses
    * the call before it runs, and the wait comes from the `Retry-After` header
-   * the API sends. A network failure or a `5xx` is retried on reads alone: a
+   * the API sends; past 60 seconds the refusal is thrown at once, with
+   * `retryAfter` on it. A network failure or a `5xx` is retried on reads alone: a
    * write may well have landed before the answer went missing, and sending it
    * again would be deciding for you that it did not.
    */
   maxRetries?: number;
 
-  /** Headers added to every request, such as a name of your own next to the default `User-Agent`. */
+  /**
+   * Headers added to every request, such as a `User-Agent` of your own in place of the default one.
+   * `Authorization` and `Accept` belong to the client.
+   */
   headers?: Record<string, string>;
 }
 
@@ -53,7 +70,7 @@ export interface RequestOptions {
   query?: unknown;
   /** The JSON body, as the operation declares it. */
   body?: unknown;
-  /** Cancels the request, and turns off the default timeout. */
+  /** Cancels the request, the wait before it is sent again included, and turns off the default timeout. */
   signal?: AbortSignal;
   /** Headers for this call alone. */
   headers?: Record<string, string>;
@@ -82,7 +99,11 @@ export class EpovestError extends Error {
   constructor(
     /** The HTTP status of the answer. */
     readonly status: number,
-    /** The slug of the refusal, `http_error` when the answer carried no envelope. */
+    /**
+     * The slug of the refusal, `http_error` when the answer carried no envelope, and
+     * `invalid_response` when a successful answer was not the JSON the API speaks, as a proxy or a
+     * captive portal standing in between would send.
+     */
     readonly code: string,
     message: string,
     /** The decoded answer, envelope and everything it carries next to it. */
@@ -94,7 +115,10 @@ export class EpovestError extends Error {
   }
 }
 
-/** A request that never reached the API: no answer, so nothing is known about what happened. */
+/**
+ * A request that got no whole answer from the API: it may never have arrived, and it may have
+ * landed. Read before you send a write again.
+ */
 export class EpovestConnectionError extends Error {
   override readonly name = 'EpovestConnectionError';
 
@@ -106,7 +130,8 @@ export class EpovestConnectionError extends Error {
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 export class EpovestClient {
-  private readonly apiKey: string;
+  /** Private at run time too, so that printing the client never prints the key. */
+  readonly #apiKey: string;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly timeoutMs: number;
@@ -123,15 +148,12 @@ export class EpovestClient {
       throw new TypeError('No fetch implementation available: pass one as `fetch`, or run on Node 18 or above.');
     }
 
-    this.apiKey = options.apiKey.trim();
+    this.#apiKey = options.apiKey.trim();
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.fetchImpl = fetchImpl;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.maxRetries = Math.max(0, options.maxRetries ?? 2);
-    this.baseHeaders = {
-      'User-Agent': `epovest-js/${VERSION}`,
-      ...(options.headers ?? {}),
-    };
+    this.baseHeaders = mergeHeaders({ 'User-Agent': `epovest-js/${VERSION}` }, options.headers);
   }
 
   /**
@@ -172,56 +194,69 @@ export class EpovestClient {
    */
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
     const url = this.baseUrl + path + queryString(options.query);
-    const headers: Record<string, string> = {
-      ...this.baseHeaders,
-      ...(options.headers ?? {}),
-      Authorization: `Bearer ${this.apiKey}`,
+    const headers = mergeHeaders(this.baseHeaders, options.headers, {
+      Authorization: `Bearer ${this.#apiKey}`,
       Accept: 'application/json',
-    };
+      ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    });
 
-    const init: RequestInit = { method, headers };
+    // A redirect is reported and never followed: on a 301 or a 302 the platform would replay a POST
+    // as a GET, and the answer of another route would come back as the success of this one.
+    const init: RequestInit = { method, headers, redirect: 'manual' };
     if (options.body !== undefined) {
-      headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
 
     const retryable = method === 'GET';
+
+    // Called on its own and never as `this.fetchImpl(...)`: the global fetch of a browser or of a
+    // Cloudflare Worker refuses any other `this` than its own ("Illegal invocation").
+    const fetchImpl = this.fetchImpl;
 
     for (let attempt = 0; ; attempt++) {
       const timeout = this.armTimeout(options.signal);
       init.signal = timeout.signal;
 
       let response: Response;
+      let text: string;
       try {
-        response = await this.fetchImpl(url, init);
+        response = await fetchImpl(url, init);
+        // The body is read UNDER the same timeout: an answer whose headers arrive and whose body
+        // stalls is an answer that never comes.
+        text = await response.text();
       } catch (cause) {
-        timeout.clear();
         if (options.signal?.aborted === true) {
           throw cause;
         }
         if (retryable && attempt < this.maxRetries) {
-          await sleep(backoffMs(attempt));
+          await sleep(backoffMs(attempt), options.signal);
           continue;
         }
-        throw new EpovestConnectionError(`The request to ${method} ${path} did not reach Epovest.`, cause);
+        throw new EpovestConnectionError(
+          `${method} ${path} got no whole answer from Epovest` +
+            (retryable ? '.' : ', and it may have landed: read before you send it again.'),
+          cause,
+        );
+      } finally {
+        timeout.clear();
       }
-      timeout.clear();
 
       if (response.ok) {
-        return (await decode(response)) as T;
+        return answered(response, text, method, path) as T;
       }
 
-      const error = await refusal(response, method, path);
+      const error = refusal(response, text, method, path);
       const worthRetrying =
         attempt < this.maxRetries &&
         RETRYABLE_STATUSES.has(response.status) &&
-        (response.status === 429 || retryable);
+        (response.status === 429 || retryable) &&
+        (error.retryAfter ?? 0) <= MAX_RETRY_AFTER_SECONDS;
 
       if (!worthRetrying) {
         throw error;
       }
 
-      await sleep(error.retryAfter !== undefined ? error.retryAfter * 1000 : backoffMs(attempt));
+      await sleep(error.retryAfter !== undefined ? error.retryAfter * 1000 : backoffMs(attempt), options.signal);
     }
   }
 
@@ -231,15 +266,49 @@ export class EpovestClient {
    * the caller is then the one deciding how long to wait.
    */
   private armTimeout(signal?: AbortSignal): { signal: AbortSignal | undefined; clear: () => void } {
-    if (signal !== undefined || this.timeoutMs <= 0) {
+    if (signal !== undefined || !(this.timeoutMs > 0) || this.timeoutMs === Infinity) {
       return { signal, clear: () => {} };
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(
+      () => controller.abort(new Error(`Nothing whole came back within ${this.timeoutMs} ms.`)),
+      Math.min(this.timeoutMs, MAX_DELAY_MS),
+    );
 
     return { signal: controller.signal, clear: () => clearTimeout(timer) };
   }
+}
+
+/**
+ * One value of a path, escaped so that it stays inside its own segment.
+ *
+ * An empty id, and the two names a URL reads as "here" and "above", are refused before anything
+ * leaves: `/trackers/` is another route than `/trackers/{id}`, and it would answer in its place.
+ */
+export function segment(name: string, value: string): string {
+  const text = value === undefined || value === null ? '' : String(value);
+  if (text.trim() === '' || text === '.' || text === '..') {
+    throw new TypeError(`The path parameter \`${name}\` takes an id, and got ${JSON.stringify(value) ?? 'undefined'}.`);
+  }
+
+  return encodeURIComponent(text);
+}
+
+/**
+ * The headers of a request, the later ones winning. Names are compared the way HTTP compares them:
+ * a `user-agent` of the caller REPLACES the default `User-Agent`, where two entries side by side
+ * would reach the wire as one header carrying both values.
+ */
+function mergeHeaders(...layers: (Record<string, string> | undefined)[]): Record<string, string> {
+  const merged = new Map<string, [string, string]>();
+  for (const layer of layers) {
+    for (const [name, value] of Object.entries(layer ?? {})) {
+      merged.set(name.toLowerCase(), [name, value]);
+    }
+  }
+
+  return Object.fromEntries(merged.values());
 }
 
 function queryString(query: unknown): string {
@@ -262,28 +331,38 @@ function queryString(query: unknown): string {
   return rendered === '' ? '' : `?${rendered}`;
 }
 
-async function decode(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text === '') {
+/** The body of a successful answer: nothing on an empty one, and JSON or a refusal to guess on the rest. */
+function answered(response: Response, text: string, method: string, path: string): unknown {
+  if (text.trim() === '') {
     return undefined;
   }
 
   try {
     return JSON.parse(text);
   } catch {
-    return text;
+    throw new EpovestError(
+      response.status,
+      'invalid_response',
+      `${method} ${path} answered ${response.status} with something other than JSON.`,
+    );
   }
 }
 
-async function refusal(response: Response, method: string, path: string): Promise<EpovestError> {
-  const decoded = await decode(response);
+function refusal(response: Response, text: string, method: string, path: string): EpovestError {
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(text);
+  } catch {
+    decoded = undefined;
+  }
   const body = typeof decoded === 'object' && decoded !== null ? (decoded as Record<string, unknown>) : {};
 
   const code = typeof body.error === 'string' ? body.error : 'http_error';
+  const location = response.headers.get('Location');
   const message =
     typeof body.message === 'string'
       ? body.message
-      : `${method} ${path} answered ${response.status}.`;
+      : `${method} ${path} answered ${response.status}${location === null ? '' : `, a redirect to ${location}`}.`;
 
   const header = response.headers.get('Retry-After');
   const retryAfter = header !== null && /^\d+$/.test(header) ? Number(header) : undefined;
@@ -295,6 +374,23 @@ function backoffMs(attempt: number): number {
   return Math.min(8_000, 500 * 2 ** attempt);
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits, and stops waiting when the caller cancels: the wait is part of the call they cancelled. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted === true) {
+      reject(signal.reason as Error);
+      return;
+    }
+
+    const cancel = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason as Error);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', cancel);
+      resolve();
+    }, Math.min(ms, MAX_DELAY_MS));
+
+    signal?.addEventListener('abort', cancel, { once: true });
+  });
 }

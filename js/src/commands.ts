@@ -11,6 +11,8 @@ export interface CommandParameter {
   readonly items?: 'string' | 'integer' | 'number' | 'boolean';
   /** The accepted values, when the description enumerates them. */
   readonly values?: readonly string[];
+  /** Whether the route refuses the call without it. */
+  readonly required?: boolean;
   readonly description: string;
 }
 
@@ -87,7 +89,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "update_tracker",
     summary: "Update the configuration of a tracker",
-    description: "Takes the same fields as the creation, all optional: only the fields you send change, and a\nsent list replaces the previous one entirely. Keywords, analysts and the title apply in\nplace. Changing the prompts, engines, frequency or resolution of a tracker that has measured\ncreates a new version: the score series continues across versions, and the response carries\nthe new tracker with its new id, next to `version_created`. Manager or above.",
+    description: "Takes the same fields as the creation, all optional: only the fields you send change, and a\nsent list replaces the previous one entirely: to add a keyword, send the whole list with the\nnew one in it. A keyword or an analyst left out stops being tracked, and sending it again\nbrings it back with its history. Keywords, analysts and the title apply in place. Changing\nthe prompts, engines, frequency or resolution of a version that HAS measured creates a new\nversion: the score series continues across versions, and the response carries the new\ntracker with its new id, next to `version_created`. A version that has not measured yet is\namended in place and keeps its id, so `version_created` is `false`.\n\nOn a tracker that is measuring, a new version takes its own survey of the current period\nwithin the hour, debited at its new `cost_per_survey_minor`, unless a `next_survey_at` in the\nfuture makes it wait: name the amount to the person first.\n\nA paused tracker takes all of it, the collection settings included. The call writes the\nconfiguration and nothing else: no survey runs, no credit is reserved, the tracker stays\npaused with its `pause_reason`, and what you set takes effect at the next\n`POST /trackers/{id}/start`. A version created this way is born paused as well. Manager or\nabove.",
     args: [{ name: "id", type: "string", description: "The id of the tracker." }, ],
     query: [],
     body: "required",
@@ -101,7 +103,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "start_tracker",
     summary: "Start or restart the measurement",
-    description: "Starts the measurement against the credit balance, and its first survey runs there and then,\nwhatever the frequency, unless a chosen `next_survey_at` is still in the future. Replaying it\non a tracker already measuring answers with that tracker. Owner only.",
+    description: "Starts the measurement against the credit balance, and its first survey runs there and then,\nwhatever the frequency, unless a chosen `next_survey_at` is still in the future: with one set,\nnothing runs until that moment, and that holds for a date chosen while the tracker was paused.\nRestarting a paused tracker picks its schedule back up, at whatever configuration it carries\nnow. Replaying it on a tracker already measuring answers with that tracker. Owner only.",
     args: [{ name: "id", type: "string", description: "The id of the tracker." }, ],
     query: [],
     body: "none",
@@ -186,7 +188,7 @@ export const COMMANDS: readonly Command[] = [
     summary: "Read the raw answers of one engine",
     description: "The answers that succeeded, in surveys that completed. Each one carries the text the engine\nwrote, the sources it cited, `uncited_sources`, the pages it read to write the answer, and\n`searched`, whether it went to the web (`null` when undetermined, for answers measured before\nthe field existed).",
     args: [{ name: "id", type: "string", description: "The id of the tracker." }, ],
-    query: [{ name: "engine", type: "string", values: ["chatgpt","claude","gemini","perplexity","mistral","grok"], description: "" }, { name: "q", type: "string", description: "Keeps the answers whose text carries this wording." }, { name: "question", type: "string", description: "Keeps the answers to this question." }, { name: "survey", type: "string", description: "A survey id of this chain." }, { name: "tone", type: "string", values: ["positive","neutral","negative"], description: "The answers where the sentiment analyst judged a keyword mention with that tone, so a\nweek's negative answers come back in one call." }, { name: "include", type: "string", values: ["raw"], description: "`raw` adds the full engine payload as `raw_response`." }, { name: "page", type: "integer", description: "Clamped, not rejected: ask for page 99 of 3 and you get page 3 back, with `pagination.page`\nsaying 3. Stop on `pagination.page >= pagination.pages`." }, { name: "per_page", type: "integer", description: "" }, ],
+    query: [{ name: "engine", type: "string", values: ["chatgpt","claude","gemini","perplexity","mistral","grok"], required: true, description: "" }, { name: "q", type: "string", description: "Keeps the answers whose text carries this wording." }, { name: "question", type: "string", description: "Keeps the answers to this question." }, { name: "survey", type: "string", description: "A survey id of this chain." }, { name: "tone", type: "string", values: ["positive","neutral","negative"], description: "The answers where the sentiment analyst judged a keyword mention with that tone, so a\nweek's negative answers come back in one call." }, { name: "include", type: "string", values: ["raw"], description: "`raw` adds the full engine payload as `raw_response`." }, { name: "page", type: "integer", description: "Clamped, not rejected: ask for page 99 of 3 and you get page 3 back, with `pagination.page`\nsaying 3. Stop on `pagination.page >= pagination.pages`." }, { name: "per_page", type: "integer", description: "" }, ],
     body: "none",
   },
   {
@@ -631,7 +633,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "dismiss_corroboration_candidate",
     summary: "Refuse a candidate by its address",
-    description: "That page is never proposed again for this project. Nothing is created or deleted, and the\ncall is idempotent. Manager or above.",
+    description: "That page stops being proposed for this project, and `dismissed` set to `false` lets it be\nproposed again. Nothing is created or deleted, and both moves are idempotent. Manager or\nabove.",
     args: [{ name: "id", type: "string", description: "The id of the project." }, ],
     query: [],
     body: "required",
@@ -659,7 +661,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "create_logbook_entry",
     summary: "Record an action in the logbook",
-    description: "`occurred_at` is the date the action HAPPENED, past dates welcome: when the person says\n\"yesterday\" or \"last week\", compute that date and pass it. The call is idempotent on\n`(project, quest_id, label, occurred_at)`: send it again and you get the entry already\nrecorded, with `200` instead of `201`. When the twin is one that had been taken out, it comes\nback rather than being written a second time, and `restored` is `true` in the answer.",
+    description: "`occurred_at` is the date the action HAPPENED, past dates welcome: when the person says\n\"yesterday\" or \"last week\", compute that date and pass it. The call is idempotent on\n`(project, quest_id, label, occurred_at)`: send it again and you get the entry already\nrecorded, with `200` instead of `201`. Without `occurred_at`, the same label sent again within\nten minutes is read as that same retry. When the twin is one that had been taken out, it comes\nback rather than being written a second time, and `restored` is `true` in the answer.",
     args: [{ name: "id", type: "string", description: "The id of the project." }, ],
     query: [],
     body: "required",
@@ -813,7 +815,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "create_competitor_scan",
     summary: "Prepare a competitor scan, as a draft",
-    description: "Prepares a scan on a basket of up to 5 companies of the same market, as a DRAFT: the answer\ncarries the questions it derived for you to read, and the amount it would cost as\n`estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page\nis what tells two companies with the same name apart. Three companies or more and the places\nrank by recurrence, by how many of the basket each one covers.",
+    description: "Prepares a scan on a basket of up to 5 companies of the same market, as a DRAFT: the answer\ncarries the questions it derived for you to read, and the amount it would cost as\n`estimated_cost_minor`. Each subject needs a `website`, since a whole domain found in a page\nis what tells two companies with the same name apart. Three companies or more and the places\nrank by recurrence, by how many of the basket each one covers. Manager or above.",
     args: [],
     query: [],
     body: "required",
@@ -841,7 +843,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "update_competitor_scan",
     summary: "Reword the questions of a draft, or set its rescan cadence",
-    description: "`questions` is the list of the ones to KEEP with the text to ask, an omitted `text` keeping\nthe current one; a question of the scan left out of the list is removed, and\n`estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the\nscan again on that cadence, `null` stops it: it states a state, and replays safely both ways.",
+    description: "`questions` is the list of the ones to KEEP with the text to ask, an omitted `text` keeping\nthe current one; a question of the scan left out of the list is removed, and\n`estimated_cost_minor` follows it. `rescan_cadence` set to `weekly` or `monthly` runs the\nscan again on that cadence, `null` stops it: it states a state, and replays safely both ways.\nManager or above for the questions, owner for the cadence.",
     args: [{ name: "id", type: "string", description: "The id of the competitor scan." }, ],
     query: [],
     body: "required",
@@ -855,7 +857,7 @@ export const COMMANDS: readonly Command[] = [
     scope: "write",
     tool: "start_competitor_scan",
     summary: "Arm a competitor scan",
-    description: "The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount\nto the person first. Replaying it answers with the scan already armed.",
+    description: "The engine is asked and the balance is debited by `estimated_cost_minor`, so name the amount\nto the person first. Replaying it answers with the scan already armed. Owner only.",
     args: [{ name: "id", type: "string", description: "The id of the competitor scan." }, ],
     query: [],
     body: "none",
