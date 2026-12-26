@@ -6,6 +6,10 @@ module github.com/simafri/epovest-sdk/go
 
 go 1.22
 
-// v1.0.0 envoyait `engine=<nil>` des qu'un parametre enumere restait vide : GetResults, GetResponses,
-// ListSources, ListQuests et GetLogbook etaient refuses par l'API.
+// Le commentaire collé à `retract` est ce que la commande `go` AFFICHE à qui installe la version
+// retirée : il se lit chez le client, donc en anglais comme le reste du module. La ligne vide le
+// sépare de cette note, qui sinon partirait avec lui.
+
+// v1.0.0 sent `engine=<nil>` whenever an enum parameter was left unset, so the API refused
+// GetResults, GetResponses, ListSources, ListQuests and GetLogbook.
 retract v1.0.0

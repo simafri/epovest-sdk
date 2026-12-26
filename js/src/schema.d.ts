@@ -5682,8 +5682,9 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["InsufficientScope"];
             /**
-             * @description `email_unverified` (the account owner verifies their email in the app first) or
-             *     `no_billing_contact` (the account has no owner to bill).
+             * @description `billing_country_missing` (declare `billing_country` with `PATCH /account` first: it
+             *     decides the tax on the invoice), `email_unverified` (the account owner verifies their
+             *     email in the app first) or `no_billing_contact` (the account has no owner to bill).
              */
             409: {
                 headers: {
